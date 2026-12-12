@@ -3,6 +3,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
+from gui.runtime import MONO_FONT
 from gui.widgets import COLORS, View
 from simulation.scene_builder import KINDS
 
@@ -36,7 +37,7 @@ class CameraPage(QWidget):
             title = QLabel(name)
             title.setStyleSheet(f"font-size:17px;color:{color}")
             value = QLabel()
-            value.setStyleSheet("font: bold 30px 'DejaVu Sans Mono'")
+            value.setStyleSheet(f"font: bold 30px '{MONO_FONT}'")
             value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
             self.values.append(value)
             line.addWidget(title)

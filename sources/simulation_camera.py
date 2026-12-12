@@ -3,6 +3,8 @@ import sys
 
 if sys.platform.startswith("linux"):
     os.environ.setdefault("MUJOCO_GL", "egl")
+elif sys.platform == "win32":
+    os.environ.setdefault("MUJOCO_GL", "glfw")
 import cv2
 import mujoco as mj
 import numpy as np
@@ -27,7 +29,7 @@ class SimulationCamera:
         self.r = mj.Renderer(m, height=self.h, width=self.w, max_geom=m.ngeom + 10)
         from OpenGL.GL import GL_RENDERER, glGetString
 
-        self.device = glGetString(GL_RENDERER).decode()
+        self.device = (glGetString(GL_RENDERER) or b"OpenGL").decode(errors="replace")
         self.lut = None
         self.rng = np.random.default_rng(cfg["seed"])
         self.noise = (

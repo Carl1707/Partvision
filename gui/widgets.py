@@ -4,6 +4,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
+from gui.runtime import MONO_FONT, UI_FONT
 from simulation.scene_builder import KINDS
 from simulation.trajectory import PATH
 
@@ -58,7 +59,7 @@ class View(QWidget):
         p.drawImage(r, im)
         self.paints += 1
         p.setClipRect(r)
-        p.setFont(QFont("Noto Sans CJK SC", 9))
+        p.setFont(QFont(UI_FONT, 9))
         for i, b in enumerate(self.boxes):
             x, y, bw, bh = b.xywh
             x = x * s + r.x()
@@ -126,7 +127,7 @@ class Map(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width() / 4, self.height() / 3
-        p.setFont(QFont("DejaVu Sans Mono", 9))
+        p.setFont(QFont(MONO_FONT, 9))
         for i in range(4):
             for j in range(3):
                 c = QColor(["#647487", "#485d71", "#775945", "#283340"][i]).lighter(

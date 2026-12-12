@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 
 from evaluation.metrics import score, summary
+from image_io import write_image
 from settings import DEFAULT
 from simulation.scene_builder import layout
 from sources.media import Media
@@ -36,7 +37,7 @@ class Tests(unittest.TestCase):
             a = np.full((48, 64, 3), 80, np.uint8)
             pic = str(Path(tmp) / "图片.png")
             vid = str(Path(tmp) / "clip.avi")
-            cv2.imwrite(pic, a)
+            write_image(pic, a)
             src = Media("image", pic)
             np.testing.assert_array_equal(src.read(0, {})[0], a)
             src.close()

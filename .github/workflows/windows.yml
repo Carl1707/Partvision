@@ -1,0 +1,38 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install locked packages
+        run: |
+          python -m pip install uv==0.11.25
+          uv sync --locked
+      - name: Test camera and media input
+        run: uv run --locked python -m unittest tests.test_camera tests.test_system.Tests.test_media -v
+      - name: Enable software OpenGL on the GPU-less runner
+        shell: pwsh
+        run: |
+          Invoke-WebRequest 'https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-msvc.7z' -OutFile mesa.7z
+          if ((Get-FileHash mesa.7z).Hash -ne '64e84cf13d67dd354640bf443ed0445e6a83afd06a5729f0750b3744d633b3f1') { throw 'Unexpected Mesa digest' }
+          7z x mesa.7z -omesa 'x64/*.dll' -y
+          if ($LASTEXITCODE -ne 0) { throw 'Mesa extraction failed' }
+          $pythonDir = uv run --locked python -c "import sys,pathlib;print(pathlib.Path(sys._base_executable).parent)"
+          Copy-Item mesa/x64/*.dll -Destination $pythonDir
+      - name: Test MuJoCo and Qt on Windows
+        run: uv run --locked python -m unittest discover -s tests -v

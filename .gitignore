@@ -8,3 +8,15 @@ results/*
 .env
 .env.*
 *.pyc
+
+# Local editor settings and private exports
+.vscode/
+.idea/
+*.local
+*.pem
+*.key
+*.pfx
+*.log
+partvision.csv
+Thumbs.db
+.DS_Store

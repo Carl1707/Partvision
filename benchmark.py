@@ -3,6 +3,7 @@ import time
 import cv2
 import numpy as np
 
+from image_io import write_image
 from settings import DEFAULT, ROOT
 from sources.simulation_camera import SimulationCamera
 
@@ -20,7 +21,7 @@ def run():
             if i >= 30:
                 times.append((time.perf_counter() - t) * 1000)
             if i in (0, 40, 80, 115, 180, 300):
-                cv2.imwrite(str(ROOT / "results" / f"test{i}.jpg"), im)
+                write_image(ROOT / "results" / f"test{i}.jpg", im)
         print(
             "ms mean/p50/p95/p99",
             np.mean(times),

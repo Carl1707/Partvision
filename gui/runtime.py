@@ -2,14 +2,26 @@
 
 import ctypes
 import sys
-from pathlib import Path
+
+from settings import ROOT
+
+UI_FONT = "Microsoft YaHei UI" if sys.platform == "win32" else "Noto Sans CJK SC"
+MONO_FONT = "Consolas" if sys.platform == "win32" else "DejaVu Sans Mono"
+
+
+def stylesheet():
+    css = (ROOT / "gui" / "theme.qss").read_text(encoding="utf-8")
+    return (
+        css.replace("Noto Sans CJK SC", UI_FONT)
+        .replace("DejaVu Sans Mono", MONO_FONT)
+        .replace(
+            "DejaVu Sans", "Segoe UI" if sys.platform == "win32" else "DejaVu Sans"
+        )
+    )
 
 
 def prepare():
     if sys.platform.startswith("linux"):
-        local = (
-            Path(__file__).resolve().parents[1]
-            / ".runtime/usr/lib/x86_64-linux-gnu/libxcb-cursor.so.0"
-        )
+        local = ROOT / ".runtime" / "libxcb-cursor.so.0"
         if local.is_file():
             ctypes.CDLL(str(local), mode=ctypes.RTLD_GLOBAL)

@@ -27,7 +27,9 @@ from PySide6.QtWidgets import (
 
 from evaluation.metrics import summary
 from gui.camera import CameraPage
+from gui.runtime import stylesheet
 from gui.widgets import COLORS, Chart, Map, View
+from image_io import write_image
 from settings import DEFAULT, ROOT
 from simulation.scene_builder import KINDS, LIGHTS, SURFACES
 from sources.pipeline import Pipeline
@@ -90,7 +92,7 @@ class Window(QMainWindow):
         self.setWindowTitle("PartVision   /   工业零件视觉实验台")
         self.resize(1260, 800)
         self.setMinimumSize(1080, 740)
-        self.setStyleSheet((ROOT / "gui/theme.qss").read_text())
+        self.setStyleSheet(stylesheet())
         self.opt = DEFAULT.copy()
         self.pipe = None
         self.frame = None
@@ -496,12 +498,14 @@ class Window(QMainWindow):
         if not self.frame:
             return
         dest = ROOT / "results"
-        dest.mkdir(exist_ok=True)
         path = dest / f"frame_{time.time_ns()}.png"
-        if cv2.imwrite(str(path), self.frame.image):
-            self.statusBarMessage(f"已保存 results/{path.name}")
-        else:
+        try:
+            dest.mkdir(exist_ok=True)
+            write_image(path, self.frame.image)
+        except (OSError, cv2.error):
             self.statusBarMessage("图片写入失败")
+        else:
+            self.statusBarMessage(f"已保存 results/{path.name}")
 
     def export(self):
         path = QFileDialog.getSaveFileName(

@@ -6,12 +6,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-import cv2
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from gui.window import Window
+from image_io import write_image
 
 
 class Desktop(unittest.TestCase):
@@ -44,7 +44,7 @@ class Desktop(unittest.TestCase):
         QTest.keyRelease(w, Qt.Key_W)
         with tempfile.TemporaryDirectory() as tmp:
             pic = str(Path(tmp) / "frame.png")
-            cv2.imwrite(pic, w.frame.image)
+            write_image(pic, w.frame.image)
             w.start("image", pic)
             wait_for(lambda: w.frame is not None)
             self.assertIsNone(w.frame.result)
