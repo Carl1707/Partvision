@@ -1,0 +1,9 @@
+width = 1280
+height = 720
+fps = 60
+seed = 42
+per_tile = 72
+speed = 0.18
+height_m = 0.32
+tilt_deg = 12
+shadow_size = 6144
