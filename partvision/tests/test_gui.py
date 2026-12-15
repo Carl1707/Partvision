@@ -10,12 +10,12 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from gui.window import Window
-from image_io import write_image
+from partvision.gui.window import Window
+from partvision.image_io import write_image
 
 
 class Desktop(unittest.TestCase):
-    @patch("sources.pipeline.Detector.process", return_value=None)
+    @patch("partvision.sources.pipeline.Detector.process", return_value=None)
     def test_controls(self, _process):
         app = QApplication.instance() or QApplication([])
         w = Window()

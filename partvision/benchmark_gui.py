@@ -1,6 +1,7 @@
 """Measure Qt paint calls separately from frames submitted by the GUI timer."""
 
 import sys
+from pathlib import Path
 import time
 
 import cv2
@@ -8,8 +9,12 @@ import numpy as np
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
-from gui.runtime import prepare
-from gui.window import Window
+# 同时支持从仓库根目录运行模块和直接执行本脚本。
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from partvision.gui.runtime import prepare
+from partvision.gui.window import Window
 
 
 def run():

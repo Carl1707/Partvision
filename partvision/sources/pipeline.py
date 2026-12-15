@@ -5,9 +5,9 @@ from queue import Empty, Full, Queue
 
 import numpy as np
 
-from evaluation.metrics import score
-from sources.media import Media
-from sources.usb_camera import USBCamera
+from partvision.evaluation.metrics import score
+from partvision.sources.media import Media
+from partvision.sources.usb_camera import USBCamera
 from vision.detector import Detector, Result
 
 
@@ -57,7 +57,7 @@ class Pipeline:
         src = None
         try:
             if self.kind == "sim":
-                from sources.simulation_camera import SimulationCamera
+                from partvision.sources.simulation_camera import SimulationCamera
 
                 src = SimulationCamera(self.opt)
             elif self.kind == "camera":

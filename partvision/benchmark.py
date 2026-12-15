@@ -1,11 +1,17 @@
+import sys
+from pathlib import Path
 import time
 
 import cv2
 import numpy as np
 
-from image_io import write_image
-from settings import DEFAULT, ROOT
-from sources.simulation_camera import SimulationCamera
+# 同时支持从仓库根目录运行模块和直接执行本脚本。
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from partvision.image_io import write_image
+from partvision.settings import DEFAULT, ROOT
+from partvision.sources.simulation_camera import SimulationCamera
 
 
 def run():

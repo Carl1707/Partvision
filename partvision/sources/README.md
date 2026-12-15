@@ -1,13 +1,13 @@
 # 接入真实摄像头
 
-设备代码集中在 [usb_camera.py](usb_camera.py)。普通 USB 摄像头已经通过 OpenCV 接入。替换为厂商 SDK 时只需保持下列接口，算法同学继续使用 [Detector](../vision/README.md)。
+设备代码集中在 [usb_camera.py](usb_camera.py)。普通 USB 摄像头已经通过 OpenCV 接入。替换为厂商 SDK 时只需保持下列接口，算法同学继续使用 [Detector](../../vision/README.md)。
 
 ## 启动与选设备
 
-完成[根目录环境配置](../README.md)后，在仓库根目录运行以下命令。将 0 换成实际设备编号。此入口跳过 MuJoCo 场景初始化。
+完成[根目录环境配置](../../README.md)后，在仓库根目录运行以下命令。将 0 换成实际设备编号。此入口跳过 MuJoCo 场景初始化。
 
 ```bash
-uv run main.py --camera 0
+uv run --locked python -m partvision.main --camera 0
 ```
 
 也可以从完整界面左上角的来源下拉框选择“真实摄像头”。在摄像头页右上角可重新选择设备或切回仿真。摄像头模式只显示画面、检测框、分类计数与合计。算法未接入时会显示横线。断开后画面和计数会清空，重新连接后再次选择设备。
@@ -36,7 +36,7 @@ uv run main.py --camera 0
 以下测试模拟设备，不会开启真实镜头。
 
 ```bash
-uv run python -m unittest discover -s tests -p 'test_camera.py' -v
+uv run --locked python -m unittest partvision.tests.test_camera -v
 ```
 
 实机验收时，先确认设备未被会议软件占用，并允许应用访问摄像头。Linux 可用 `ls -l /dev/video*` 查看权限，安装 v4l-utils 后可用 `v4l2-ctl --list-devices` 和 `v4l2-ctl -d /dev/video0 --list-formats-ext` 查看设备和模式。一个设备可能暴露多个节点。依次检查画面比例、红蓝通道、切回仿真后设备是否释放、再次打开与断连提示。没有识别结果时请先确认画面正常，再检查 Detector 的返回值。

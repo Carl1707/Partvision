@@ -5,12 +5,12 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from evaluation.metrics import score, summary
-from image_io import write_image
-from settings import DEFAULT
-from simulation.scene_builder import layout
-from sources.media import Media
-from sources.simulation_camera import SimulationCamera
+from partvision.evaluation.metrics import score, summary
+from partvision.image_io import write_image
+from partvision.settings import DEFAULT
+from partvision.simulation.scene_builder import layout
+from partvision.sources.media import Media
+from partvision.sources.simulation_camera import SimulationCamera
 from vision.detector import Box
 
 

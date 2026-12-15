@@ -4,9 +4,9 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
-from gui.runtime import MONO_FONT, UI_FONT
-from simulation.scene_builder import KINDS
-from simulation.trajectory import PATH
+from partvision.gui.runtime import MONO_FONT, UI_FONT
+from partvision.simulation.scene_builder import KINDS
+from partvision.simulation.trajectory import PATH
 
 COLORS = ["#f6b94d", "#35c5fa", "#38d3a1"]
 

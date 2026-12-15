@@ -1,10 +1,13 @@
 .venv/
 __pycache__/
-results/*
+/results/
+/partvision/results/*
+/归档/
+~$*
 .ruff_cache/
 .runtime/
 
-!results/PartVision-demo.mp4
+!/partvision/results/PartVision-demo.mp4
 .env
 .env.*
 *.pyc

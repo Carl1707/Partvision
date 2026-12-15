@@ -3,9 +3,9 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
-from gui.runtime import MONO_FONT
-from gui.widgets import COLORS, View
-from simulation.scene_builder import KINDS
+from partvision.gui.runtime import MONO_FONT
+from partvision.gui.widgets import COLORS, View
+from partvision.simulation.scene_builder import KINDS
 
 
 class CameraPage(QWidget):

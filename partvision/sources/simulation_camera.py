@@ -9,9 +9,9 @@ import cv2
 import mujoco as mj
 import numpy as np
 
-from simulation.ground_truth import Projector
-from simulation.scene_builder import build
-from simulation.trajectory import Motion
+from partvision.simulation.ground_truth import Projector
+from partvision.simulation.scene_builder import build
+from partvision.simulation.trajectory import Motion
 
 
 class SimulationCamera:

@@ -3,7 +3,7 @@
 import ctypes
 import sys
 
-from settings import ROOT
+from partvision.settings import ROOT
 
 UI_FONT = "Microsoft YaHei UI" if sys.platform == "win32" else "Noto Sans CJK SC"
 MONO_FONT = "Consolas" if sys.platform == "win32" else "DejaVu Sans Mono"

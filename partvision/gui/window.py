@@ -25,14 +25,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from evaluation.metrics import summary
-from gui.camera import CameraPage
-from gui.runtime import stylesheet
-from gui.widgets import COLORS, Chart, Map, View
-from image_io import write_image
-from settings import DEFAULT, ROOT
-from simulation.scene_builder import KINDS, LIGHTS, SURFACES
-from sources.pipeline import Pipeline
+from partvision.evaluation.metrics import summary
+from partvision.gui.camera import CameraPage
+from partvision.gui.runtime import stylesheet
+from partvision.gui.widgets import COLORS, Chart, Map, View
+from partvision.image_io import write_image
+from partvision.settings import DEFAULT, ROOT
+from partvision.simulation.scene_builder import KINDS, LIGHTS, SURFACES
+from partvision.sources.pipeline import Pipeline
 
 
 def label(t, name=""):

@@ -24,7 +24,7 @@ jobs:
           python -m pip install uv==0.11.25
           uv sync --locked
       - name: Test camera and media input
-        run: uv run --locked python -m unittest tests.test_camera tests.test_system.Tests.test_media -v
+        run: uv run --locked python -m unittest partvision.tests.test_camera partvision.tests.test_system.Tests.test_media -v
       - name: Enable software OpenGL on the GPU-less runner
         shell: pwsh
         run: |
@@ -35,4 +35,4 @@ jobs:
           $pythonDir = uv run --locked python -c "import sys,pathlib;print(pathlib.Path(sys._base_executable).parent)"
           Copy-Item mesa/x64/*.dll -Destination $pythonDir
       - name: Test MuJoCo and Qt on Windows
-        run: uv run --locked python -m unittest discover -s tests -v
+        run: uv run --locked python -m unittest discover -s partvision/tests -t . -v
