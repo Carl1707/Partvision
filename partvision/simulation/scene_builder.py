@@ -1,10 +1,12 @@
-"""Parametric visible meshes in millimetres. Static, collision-free world."""
+"""Parametric visible meshes in millimetres. Static inspection scenes."""
 
 from dataclasses import dataclass
 from math import cos, pi, sin
 
 import cv2
 import numpy as np
+
+from .table import TILE
 
 KINDS = ("硬币", "螺母", "螺钉")
 SURFACES = ("陶瓷白", "拉丝钢", "白橡木", "炭黑橡胶")
@@ -88,27 +90,49 @@ def meshes():
                 True,
             )
         )
-        length = 22 + 8 * j
-        rings = [(0.45, -length / 2)]
-        for k in range(0, length - 4, 2):
-            rings.extend(
-                [
-                    (2.3, k + 2 - length / 2),
-                    (3.25, k + 2.7 - length / 2),
-                    (2.35, k + 3.35 - length / 2),
-                ]
-            )
-        poly = [6] if j == 1 else []
-        rings.extend(
-            [
-                (2.6, length / 2),
-                (5.5, length / 2, *poly),
-                (6, length / 2 + 0.5, *poly),
-                (6, length / 2 + 3, *poly),
-                (4.8, length / 2 + 4, *poly),
+        for style, sides, height, hole in (
+            ("square", 4, 6, 0.35),
+            ("thin", 6, 3, 0.54),
+            ("flange", 6, 8, 0.40),
+        ):
+            rings = [
+                (r, 0, sides),
+                (r, height - 0.6, sides),
+                (r * 0.9, height, sides),
+                (r * hole, height),
+                (r * hole, 0),
             ]
+            if style == "flange":
+                rings[:1] = [(r * 1.18, 0), (r * 1.18, 1.5), (r, 1.5, 6)]
+            out.append(lathe(f"{style}{j}", rings, 48, True))
+        r = 10 + 2 * j
+        out.append(
+            lathe(
+                f"rim{j}",
+                [(r - 0.4, 2.21), (r - 0.4, 2.32), (r - 2, 2.32), (r - 2, 2.21)],
+                60,
+                True,
+            )
         )
-        out.append(lathe(f"screw{j}", rings, 18))
+        length = 22 + 8 * j
+        z = length / 2
+        for style in ("round", "flat", "tap", "hex", "socket", "slot", "cross"):
+            rings = [(0.25, -z)]
+            for k in range(0, length - 4, 2):
+                radius = min(2.3, 0.45 + k * 0.45) if style == "tap" else 2.3
+                rings.extend([(radius, k + 1 - z), (radius + 0.8, k + 1.7 - z)])
+            rings.append((2.5, z))
+            if style == "flat":
+                rings += [(6, z + 3), (6, z + 4)]
+            elif style in ("round", "tap"):
+                rings += [(6, z + 0.2), (5.6, z + 2), (4, z + 3.5), (2, z + 4)]
+            elif style == "hex":
+                rings += [(6, z + 0.1, 6), (6, z + 4, 6)]
+            elif style == "socket":
+                rings += [(6, z + 0.1), (6, z + 4), (3, z + 4, 6), (3, z + 2, 6)]
+            else:
+                rings += [(6, z + 0.1), (6, z + 4)]
+            out.append(lathe(f"{style}{j}", rings, 24))
     return "".join(out)
 
 
@@ -120,54 +144,117 @@ class Part:
     radius: float
     angle: float
     variant: int
+    style: str
+    pose: float
+    base: float
+    finish: int
 
 
-def layout(seed, per_tile):
+STYLES = (
+    ("coin", "rim", "reverse"),
+    ("nut", "square", "thin", "flange"),
+    ("round", "flat", "tap", "hex", "socket", "slot", "cross"),
+)
+# Keep stepped flange bases out of the two non-stacking layouts.
+FLAT_STYLES = (STYLES[0], tuple(s for s in STYLES[1] if s != "flange"), STYLES[2])
+# Two half-gaps at the tile borders also separate objects across adjacent tiles.
+CLEARANCE = 0.024
+PAIRS = ((0, 0), (0, 1), (0, 2), (1, 1), (1, 2), (2, 2))
+
+
+def dimensions(kind, v, style):
+    if kind == 0:
+        return 10 + 2 * v, 2.4
+    if kind == 1:
+        return (8 + 1.6 * v) * (1.18 if style == "flange" else 1), {
+            "thin": 3,
+            "flange": 8,
+            "square": 6,
+        }.get(style, 6 + 1.2 * v)
+    return 15 + 4 * v, 12
+
+
+def layout(seed, per_tile, complexity=1):
+    if complexity not in (0, 1, 2):
+        raise ValueError("complexity 必须是 0、1 或 2")
     rng = np.random.default_rng(seed)
     parts = []
     for row in range(3):
         for col in range(4):
-            points = []
-            for i in range(per_tile):
-                kind = int(rng.integers(3))
-                v = int(rng.integers(3))
-                # Tangent pairs are intentional, for testing mild contact.
-                if i % 24 in (0, 1):
-                    kind = 0
-                radius = [10 + 2 * v, 8 + 1.6 * v, 15 + 4 * v][kind] * 0.001
-                for attempt in range(500):
-                    x, y = rng.uniform(-0.374, 0.374, 2)
-                    if i % 24 == 1 and attempt < 30:
-                        cx, cy, cr = points[-1]
-                        theta = rng.uniform(-pi, pi)
-                        x = cx + (cr + radius) * cos(theta)
-                        y = cy + (cr + radius) * sin(theta)
-                        if max(abs(x), abs(y)) > 0.374:
-                            continue
-                        if all(
-                            (x - a) ** 2 + (y - b) ** 2 > (radius + r + 0.001) ** 2
-                            for a, b, r in points[:-1]
-                        ):
-                            break
-                        continue
-                    if all(
-                        (x - a) ** 2 + (y - b) ** 2 > (radius + r + 0.001) ** 2
-                        for a, b, r in points
-                    ):
-                        break
-                else:
-                    raise ValueError("区域过密，请减小 per_tile")
-                points.append((x, y, radius))
-                parts.append(
-                    Part(
-                        kind,
-                        x + (col - 1.5) * 0.8,
-                        y + (0.8 - row * 0.8),
-                        radius,
-                        rng.uniform(-pi, pi),
-                        v,
-                    )
+            # Retry a crowded tile without reducing the separation requirement.
+            for _ in range(5):
+                tile = _layout_tile(rng, row, col, per_tile, complexity)
+                if tile is not None:
+                    parts.extend(tile)
+                    break
+            else:
+                raise ValueError("区域过密，请减小 per_tile")
+    return parts
+
+
+def _layout_tile(rng, row, col, per_tile, complexity):
+    parts = []
+    occupied = []
+    i = 0
+    while i < per_tile:
+        pair = complexity > 0 and i % 6 == 0 and i + 1 < per_tile
+        kinds = PAIRS[(i // 6) % 6] if pair else [int(rng.integers(3))]
+        # Reserve a disk around the entire group to isolate intended contacts.
+        if complexity == 2:
+            guard = 0.030 if pair else (0.025 if kinds[0] == 2 else 0.015)
+        else:
+            # One extra mm on screws accounts for the width of the head.
+            variants = rng.integers(3, size=len(kinds))
+            guard = (
+                max(
+                    (10 + 2 * v, 8 + 1.6 * v, 16 + 4 * v)[kind]
+                    for kind, v in zip(kinds, variants)
                 )
+                * 0.001
+                * len(kinds)
+            )
+            guard += CLEARANCE / 2
+        for _ in range(2000):
+            xy = rng.uniform(-TILE / 2 + guard, TILE / 2 - guard, 2)
+            if all(
+                (xy[0] - x) ** 2 + (xy[1] - y) ** 2 > (guard + r + 0.001) ** 2
+                for x, y, r in occupied
+            ):
+                break
+        else:
+            return None
+        occupied.append((*xy, guard))
+        xy += [(col - 1.5) * TILE, (1 - row) * TILE]
+        a = rng.uniform(-pi, pi)
+        finish = int(rng.integers(6))
+        base = 0
+        for n, kind in enumerate(kinds):
+            v = int(variants[n] if complexity < 2 else rng.integers(3))
+            style = str(rng.choice((STYLES if complexity == 2 else FLAT_STYLES)[kind]))
+            r, h = dimensions(kind, v, style)
+            angle = a + n * pi
+            pose = pi / 2 if kind == 2 else 0
+            pos = xy.copy()
+            if pair:
+                if complexity == 1:
+                    # Point the narrow screw tip towards the partner, keeping the
+                    # wider, taller head away from the contact point.
+                    contact = r - 4 if kind == 2 else r
+                    pos -= contact * 0.001 * np.array([cos(angle), sin(angle)])
+                    if kind == 2:
+                        angle += pi
+                elif n:
+                    pos += rng.uniform(0.002, 0.009) * np.array([cos(a), sin(a)])
+                    if kind == 2:
+                        angle += pi / 2
+            elif complexity == 2:
+                pose += float(rng.choice([0, 0, 0, pi / 2, -0.25, pi]))
+            parts.append(
+                Part(kind, *pos, r * 0.001, angle, v, style, pose, base, finish)
+            )
+            if complexity == 2:
+                base = h * 0.001
+            i += 1
     return parts
 
 
@@ -200,40 +287,57 @@ def texture(col):
 
 
 def build(cfg, seed):
-    parts = layout(seed, cfg["per_tile"])
+    parts = layout(seed, cfg["per_tile"], cfg.get("complexity", 1))
     files = {f"t{i}.png": texture(i) for i in range(4)}
     assets = meshes()
     world = ""
     for col in range(4):
         assets += f'<texture name="t{col}" type="2d" file="t{col}.png"/><material name="b{col}" texture="t{col}" specular=".04" shininess=".25"/>'
         for row in range(3):
-            world += f'<geom type="box" pos="{(col - 1.5) * 0.8} {0.8 - row * 0.8} -.01" size=".4 .4 .01" material="b{col}" rgba="1 1 1 1"/>'
+            world += f'<geom type="box" pos="{(col - 1.5) * TILE} {TILE - row * TILE} -.01" size="{TILE / 2} {TILE / 2} .01" material="b{col}" rgba="1 1 1 1"/>'
     for i, color in enumerate(COLORS):
-        assets += f'<material name="m{i}" rgba="{fmt(color)} 1" specular=".85" shininess=".24"/>'
+        spec, shine = [
+            (0.65, 0.35),
+            (0.95, 0.8),
+            (0.5, 0.24),
+            (0.16, 0.09),
+            (0.08, 0.04),
+            (1, 0.95),
+        ][i]
+        assets += f'<material name="m{i}" rgba="{fmt(color)} 1" specular="{spec}" shininess="{shine}"/>'
     for i, p in enumerate(parts):
-        k, x, y, a, v = p.kind, p.x, p.y, p.angle, p.variant
-        mat = ([0, 1, 2, 5], [1, 3, 4, 5], [3, 4, 1, 0])[k][i % 4]
-        z = 0.006 if k == 2 else 0
-        # A small pitch puts the tip and head of the screw near the table.
-        rot = f"0 {1.57 - 0.003 / (0.022 + 0.008 * v)} {a}" if k == 2 else f"0 0 {a}"
-        name = ["coin", "nut", "screw"][k] + str(v)
-        world += f'<geom name="p{i}" type="mesh" mesh="{name}" material="m{mat}" pos="{x} {y} {z - 0.0015 if k == 2 else z}" euler="{rot}"/>'
+        k, v = p.kind, p.variant
+        name = ("coin" if k == 0 else p.style) + str(v)
+        # All details share the rigid transform and instance ID of the main mesh.
+        world += f'<body name="part{i}" pos="{p.x} {p.y} {p.base}" euler="0 {p.pose} {p.angle}">'
+        world += f'<geom name="p{i}" type="mesh" mesh="{name}" material="m{p.finish}"/>'
         if k == 0:
-            # Raised stamped denomination using seven-segment strokes.
-            for t in ["bc", "abged", "abcdg"][v]:
-                dx, dy = {
-                    "a": (0, 4),
-                    "b": (2, 2),
-                    "c": (2, -2),
-                    "d": (0, -4),
-                    "e": (-2, -2),
-                    "g": (0, 0),
-                }[t]
-                sx, sy = (0.002, 0.00044) if t in "adg" else (0.00044, 0.002)
-                world += f'<geom type="box" pos="{x + 0.001 * (dx * cos(a) - dy * sin(a))} {y + 0.001 * (dx * sin(a) + dy * cos(a))} .00213" size="{sx} {sy} .00019" euler="0 0 {a}" rgba=".33 .27 .19 1"/>'
+            if p.style == "rim":
+                world += f'<geom type="mesh" mesh="rim{v}" material="m{(p.finish + 2) % 6}"/>'
+            if p.style == "reverse":
+                for j in range(8):
+                    a = j * pi / 4
+                    world += f'<geom type="box" size=".002 .0005 .0002" pos="{0.004 * cos(a)} {0.004 * sin(a)} .00212" euler="0 0 {a}" material="m1"/>'
+            else:
+                for t in ["bc", "abged", "abcdg"][v]:
+                    dx, dy = {
+                        "a": (0, 4),
+                        "b": (2, 2),
+                        "c": (2, -2),
+                        "d": (0, -4),
+                        "e": (-2, -2),
+                        "g": (0, 0),
+                    }[t]
+                    sx, sy = (0.002, 0.00044) if t in "adg" else (0.00044, 0.002)
+                    world += f'<geom type="box" pos="{dx * 0.001} {dy * 0.001} .00213" size="{sx} {sy} .00019" rgba=".33 .27 .19 1"/>'
+        if p.style in ("slot", "cross"):
+            for j in range(1 + (p.style == "cross")):
+                world += f'<geom type="box" size=".004 .00065 .0001" pos="0 0 {(15 + 4 * v) * 0.001}" euler="0 0 {j * pi / 2}" rgba=".08 .08 .08 1"/>'
+        world += "</body>"
+    # MSAA resolves adjacent segmentation IDs into unrelated instance numbers.
     xml = f'''<mujoco><compiler angle="radian" eulerseq="XYZ"/>
     <visual><global offwidth="{cfg["width"]}" offheight="{cfg["height"]}"/>
-    <quality offsamples="2" shadowsize="{cfg["shadow_size"]}"/>
+    <quality offsamples="0" shadowsize="{cfg["shadow_size"]}"/>
     <map znear=".002" zfar="4" shadowclip="1.15" />
     <headlight ambient=".42 .42 .44" diffuse=".18 .18 .18" specular=".12 .12 .12"/></visual>
     <asset>{assets}</asset><worldbody>

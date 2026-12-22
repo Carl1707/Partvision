@@ -1,5 +1,6 @@
 """仅用于用户选择的外部 PartVision 副本，使用该副本的环境隔离导入。"""
 
+import json
 import os
 import subprocess
 import sys
@@ -14,7 +15,7 @@ class ExternalCamera:
     def __init__(self, directory):
         root = Path(directory).resolve()
         if (
-            root.name == "partvision"
+            root.name.casefold() == "partvision"
             and (root.parent / "vision/detector.py").is_file()
             and (root.parent / "pyproject.toml").is_file()
         ):
@@ -30,7 +31,7 @@ class ExternalCamera:
         if not python.is_file():
             raise ValueError("未找到仿真环境 .venv，请按 README 中的步骤安装。")
         self.proc = subprocess.Popen(
-            [str(python), str(Path(__file__).resolve())],
+            [str(python), "-X", "utf8", str(Path(__file__).resolve())],
             cwd=root,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -41,13 +42,18 @@ class ExternalCamera:
         self.proc.stdin.write(f"{dt}\n".encode())
         self.proc.stdin.flush()
         shape = self.proc.stdout.readline(64).split()
-        if len(shape) != 2:
+        if len(shape) != 3:
             raise RuntimeError(
                 "仿真未返回图像，请检查 PartVision 环境、OpenGL 和终端报错。"
             )
-        h, w = map(int, shape)
+        h, w, n = map(int, shape)
+        if not (0 < h <= 16384 and 0 < w <= 16384 and 0 < n <= 16 * 1024 * 1024):
+            raise RuntimeError("仿真返回了无效的帧尺寸或姿态数据长度。")
+        meta = json.loads(self.proc.stdout.read(n))
         data = self.proc.stdout.read(h * w * 3)
-        return np.frombuffer(data, np.uint8).reshape(h, w, 3), {}
+        if len(data) != h * w * 3:
+            raise RuntimeError("外部仿真中断，未收到完整画面。")
+        return np.frombuffer(data, np.uint8).reshape(h, w, 3), meta
 
     def close(self):
         try:
@@ -80,13 +86,38 @@ def main():
     # 仿真和检测同时运行，避免两边都占用全部 CPU 核心。
     cv2.setNumThreads(2)
     cfg = tomllib.loads((root / "configs/default.toml").read_text(encoding="utf-8"))
-    opt = dict(cfg, mode=0, gain=1.0)
+    opt = dict(cfg, mode=0, gain=1.0, include_truth=False)
     camera = SimulationCamera(cfg)
     try:
         for line in sys.stdin:
-            bgr, _ = camera.read(float(line), opt)
+            bgr, meta = camera.read(float(line), opt)
             h, w = bgr.shape[:2]
-            output.write(f"{h} {w}\n".encode())
+            pose = {
+                k: np.asarray(meta[k]).tolist()
+                for k in ("camera", "angle", "quad", "xy", "centers")
+                if k in meta
+            }
+            if (
+                "camera" not in pose
+                and {"xy", "angle", "height", "quad"} <= meta.keys()
+            ):
+                # Legacy simulators used a 3.2 m by 2.4 m table.
+                scale = 1.5
+                x, y = np.asarray(meta["xy"]) * scale
+                height = meta["height"]
+                pose.update(
+                    camera=[
+                        x,
+                        y - scale * height * np.tan(np.radians(meta["angle"])),
+                        height,
+                    ],
+                    xy=[x, y],
+                    quad=(np.asarray(meta["quad"]) * scale).tolist(),
+                    legacy=True,
+                )
+            data = json.dumps(pose).encode()
+            output.write(f"{h} {w} {len(data)}\n".encode())
+            output.write(data)
             output.write(memoryview(bgr).cast("B"))
             output.flush()
     finally:

@@ -1,3 +1,4 @@
+import csv
 import os
 import tempfile
 import time
@@ -20,16 +21,33 @@ class Desktop(unittest.TestCase):
         app = QApplication.instance() or QApplication([])
         w = Window()
         self.addCleanup(w.close)
+        w.resize(1000, 680)
         w.show()
 
         def wait_for(cond):
-            end = time.perf_counter() + 8
+            end = time.perf_counter() + 30
             while not cond() and time.perf_counter() < end:
                 app.processEvents()
                 time.sleep(0.005)
             self.assertTrue(cond())
 
         wait_for(lambda: w.frame is not None)
+        self.assertTrue(w.map.isVisible() and w.view.isVisible())
+        self.assertIsNotNone(w.map.arr)
+        self.assertLess(w.map.x(), w.view.x())
+        scroll = w.screens.currentWidget()
+        self.assertGreater(scroll.verticalScrollBar().maximum(), 0)
+        self.assertGreater(scroll.horizontalScrollBar().maximum(), 0)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "巡航 记录.csv"
+            with patch(
+                "partvision.gui.window.QFileDialog.getSaveFileName",
+                return_value=(str(path), ""),
+            ):
+                w.export()
+            with path.open(encoding="utf-8-sig") as f:
+                record = next(csv.DictReader(f))
+            self.assertEqual(int(record["complexity"]), w.opt["complexity"])
         w.overlay.click()
         w.locate(0.4, 0)
         wait_for(lambda: w.zone.text().startswith("B3"))
@@ -47,9 +65,13 @@ class Desktop(unittest.TestCase):
             write_image(pic, w.frame.image)
             w.start("image", pic)
             wait_for(lambda: w.frame is not None)
+            self.assertFalse(w.map.isVisible())
             self.assertIsNone(w.frame.result)
             self.assertFalse(w.frame.meta)
             self.assertEqual(w.counts[-1][0].text(), "—")
-            w.start("sim")
+            w.complexity.setCurrentIndex(0)
+            w.change_complexity(0)
             wait_for(lambda: w.frame is not None)
             self.assertIn("truth", w.frame.meta)
+            self.assertEqual(w.pipe.opt["complexity"], 0)
+            self.assertTrue(w.map.isVisible())

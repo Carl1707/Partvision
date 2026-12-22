@@ -108,7 +108,11 @@ class Pipeline:
                 if frame.result is not None:
                     frame.detect_ms = (time.perf_counter() - t) * 1000
                     if "truth" in frame.meta:
-                        frame.metrics = score(frame.meta["truth"], frame.result.boxes)
+                        frame.metrics = score(
+                            frame.meta["truth"],
+                            frame.result.boxes,
+                            frame.meta.get("ignored", ()),
+                        )
                 self.publish(self.ready, frame, 1)
         except Exception as e:  # noqa: BLE001 - report worker failures to the GUI
             self.error = f"{type(e).__name__} {e}"

@@ -3,6 +3,7 @@
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Lock
 
 import cv2
 
@@ -10,6 +11,10 @@ from partvision.settings import DEFAULT, ROOT
 from partvision.sources.media import Media
 
 from . import demo
+
+# Switching levels may start a new worker before GLFW has released the previous
+# hidden window. Serialize simulation sessions without blocking the Tk thread.
+_simulation_lock = Lock()
 
 
 def read_image(path):
@@ -74,21 +79,27 @@ def simulation_frames(directory, rate, stop):
         yield from demo_frames(rate, stop)
         return
 
+    with_pose = isinstance(directory, tuple)
+    level = DEFAULT["complexity"]
+    if with_pose:
+        directory, level = directory
     # 仅覆盖当前窗口的分辨率，不修改 Qt 工作台或离线评价的默认配置。
-    cfg = dict(DEFAULT, width=1920, height=1080)
+    cfg = dict(DEFAULT, complexity=level, include_truth=False, width=1920, height=1080)
     # OpenGL 上下文的创建、渲染与关闭必须在同一个线程。只预取下一帧。
-    with ThreadPoolExecutor(max_workers=1) as pool:
+    with _simulation_lock, ThreadPoolExecutor(max_workers=1) as pool:
+        if stop.is_set():
+            return
         camera = pool.submit(open_simulation, directory, cfg).result()
         try:
             pending = pool.submit(camera.read, 0.0, cfg)
             while not stop.is_set():
-                bgr, _ = pending.result()
+                bgr, meta = pending.result()
                 if stop.is_set():
                     break
                 start = time.monotonic()
                 dt = 1 / rate()
                 pending = pool.submit(camera.read, dt, cfg)
-                yield bgr
+                yield (bgr, meta) if with_pose else bgr
                 stop.wait(max(0, dt - (time.monotonic() - start)))
         finally:
             pool.submit(camera.close).result()

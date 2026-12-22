@@ -2,17 +2,22 @@ import math
 
 import numpy as np
 
+from .table import HALF_X, HALF_Y, TILE
+
 
 def route():
     points = []
     for i in range(3):
         d = 1 - 2 * (i % 2)
-        y = 0.8 - i * 0.8
-        points.extend([(x * d, y) for x in np.linspace(-1.08, 1.08, 217)])
+        y = (1 - i) * TILE
+        points.extend([(x * d, y) for x in np.linspace(-1.5 * TILE, 1.5 * TILE, 217)])
         if i < 2:
             points.extend(
                 [
-                    (d * (1.08 + 0.17 * math.sin(a)), y - 0.4 + 0.4 * math.cos(a))
+                    (
+                        d * (1.5 * TILE + 0.17 * math.sin(a)),
+                        y - TILE / 2 + TILE / 2 * math.cos(a),
+                    )
                     for a in np.linspace(0, math.pi, 96)[1:-1]
                 ]
             )
@@ -25,8 +30,8 @@ DIST = np.r_[0, np.cumsum(np.linalg.norm(np.diff(PATH, axis=0), axis=1))]
 
 class Motion:
     def __init__(self):
-        self.distance = 1.52
-        self.xy = np.array([0.44, 0.8])
+        self.distance = 0.0
+        self.xy = PATH[0].copy()
         self.auto = True
 
     def step(self, dt, opt):
@@ -63,6 +68,8 @@ class Motion:
             ]
         )
         self.xy = np.clip(
-            self.xy, [-1.6, -1.2] - corners.min(0), [1.6, 1.2] - corners.max(0)
+            self.xy,
+            [-HALF_X, -HALF_Y] - corners.min(0),
+            [HALF_X, HALF_Y] - corners.max(0),
         )
         return self.xy.copy(), h, a, corners + self.xy

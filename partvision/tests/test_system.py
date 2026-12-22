@@ -53,8 +53,8 @@ class Tests(unittest.TestCase):
         cam = SimulationCamera(DEFAULT)
         try:
             intensity = []
-            for y in [0.8, 0, -0.8]:
-                for x in [-1.2, -0.4, 0.4, 1.2]:
+            for y in [1.2, 0, -1.2]:
+                for x in [-1.8, -0.6, 0.6, 1.8]:
                     a, m = cam.read(0, dict(DEFAULT, mode=2, target=(x, y)))
                     self.assertEqual(a.shape, (720, 1280, 3))
                     self.assertTrue(m["truth"])
@@ -63,7 +63,7 @@ class Tests(unittest.TestCase):
                         self.assertTrue(
                             0 <= u < u + w <= 1280 and 0 <= v < v + h <= 720
                         )
-                    if x == -1.2:
+                    if x == -1.8:
                         intensity.append(a.mean())
             self.assertTrue(intensity[0] > intensity[1] > intensity[2])
             for mode in range(4):
@@ -75,10 +75,10 @@ class Tests(unittest.TestCase):
                             mode=mode,
                             height_m=0.48,
                             tilt_deg=tilt,
-                            target=(1.6, 1.2),
+                            target=(2.4, 1.8),
                         ),
                     )
-                    self.assertTrue(np.all(abs(m["quad"]) <= [1.60001, 1.20001]))
+                    self.assertTrue(np.all(abs(m["quad"]) <= [2.40001, 1.80001]))
             # Instance rendering is used only as an independent projection check.
             opt = dict(DEFAULT, mode=2, target=(0.4, 0), tilt_deg=20)
             a, m = cam.read(0, opt)

@@ -11,6 +11,7 @@ import numpy as np
 
 from partvision.simulation.ground_truth import Projector
 from partvision.simulation.scene_builder import build
+from partvision.simulation.table import TILE
 from partvision.simulation.trajectory import Motion
 
 
@@ -21,6 +22,7 @@ class SimulationCamera:
         self.d = d = mj.MjData(m)
         mj.mj_forward(m, d)
         self.gt = Projector(m, d, parts)
+        mj.mj_forward(m, d)
         self.motion = Motion()
         self.visible = mj.MjvOption()
         self.visible.geomgroup[1] = 0
@@ -56,7 +58,10 @@ class SimulationCamera:
         gain = opt["gain"] * (
             0.95
             + 0.125
-            * (np.tanh((world_y - 0.4) / 0.08) + np.tanh((world_y + 0.4) / 0.08))
+            * (
+                np.tanh((world_y - TILE / 2) / 0.08)
+                + np.tanh((world_y + TILE / 2) / 0.08)
+            )
         )
         if np.ptp(gain) < 0.004:
             key = round(gain.mean(), 3)
@@ -79,14 +84,33 @@ class SimulationCamera:
                 1,
                 -128,
             )
-        return bgr, {
+        meta = {
             "xy": xy,
             "quad": quad,
             "height": h,
             "angle": np.degrees(a),
-            "truth": self.gt.project(self.d, self.w, self.h, quad),
+            "camera": self.d.cam_xpos[0].copy(),
+            "centers": self.gt.xy,
             "device": self.device,
         }
+
+        if opt.get("include_truth", True):
+            mask = self.gt.segment(self.r)
+            meta.update(
+                self.gt.project(self.d, self.w, self.h, quad, mask, self.render_group)
+            )
+        return bgr, meta
+
+    def render_group(self, ids):
+        groups = self.m.geom_group
+        original = groups.copy()
+        try:
+            groups[:] = ~np.isin(self.m.geom_bodyid, ids)
+            self.r.update_scene(self.d, camera=0, scene_option=self.visible)
+            return self.gt.segment(self.r)
+        finally:
+            groups[:] = original
+            self.r.update_scene(self.d, camera=0, scene_option=self.visible)
 
     def close(self):
         self.r.close()

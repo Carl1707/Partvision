@@ -1,10 +1,15 @@
 @echo off
 setlocal
-cd /d "%~dp0.."
+pushd "%~dp0.." || exit /b 1
 set "PYTHONUTF8=1"
+set "entry=recognition_gui"
+if /i "%~1"=="simulation" set "entry=partvision.main"
 if exist ".venv\Scripts\python.exe" (
-    ".venv\Scripts\python.exe" -m recognition_gui
+    ".venv\Scripts\python.exe" -X utf8 -m %entry%
 ) else (
-    uv run --locked python -m recognition_gui
+    uv run --locked python -X utf8 -m %entry%
 )
-if errorlevel 1 pause
+set "result=%errorlevel%"
+popd
+if not "%result%"=="0" pause
+exit /b %result%

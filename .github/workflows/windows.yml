@@ -1,13 +1,18 @@
-name: Windows
+name: Windows and Linux
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   test:
-    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     env:
       PYTHONUTF8: '1'
@@ -23,9 +28,15 @@ jobs:
         run: |
           python -m pip install uv==0.11.25
           uv sync --locked
+      - name: Install Linux graphics libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libegl-mesa0 libgl1-mesa-dri libxkbcommon0 libdbus-1-3
       - name: Test camera and media input
         run: uv run --locked python -m unittest partvision.tests.test_camera partvision.tests.test_system.Tests.test_media -v
       - name: Enable software OpenGL on the GPU-less runner
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           Invoke-WebRequest 'https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-msvc.7z' -OutFile mesa.7z
@@ -34,5 +45,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Mesa extraction failed' }
           $pythonDir = uv run --locked python -c "import sys,pathlib;print(pathlib.Path(sys._base_executable).parent)"
           Copy-Item mesa/x64/*.dll -Destination $pythonDir
-      - name: Test MuJoCo and Qt on Windows
+      - name: Check Windows simulation UI and external camera
+        if: runner.os == 'Windows'
+        env:
+          MUJOCO_GL: glfw
+          PYTHONIOENCODING: utf-8
+        run: uv run --locked python -m partvision.tests.desktop_smoke
+      - name: Test MuJoCo, scene masks and Qt
         run: uv run --locked python -m unittest discover -s partvision/tests -t . -v

@@ -1,5 +1,5 @@
 QWidget {color:#e3eaf2; font: 14px "Noto Sans CJK SC"; }
-QMainWindow, QDialog, QMessageBox {background:#0b1017}
+QMainWindow, QDialog, QMessageBox, QWidget#workbench {background:#0b1017}
 QFrame#panel {background:#121c27;border:1px solid #24303d;border-radius:12px}
 QLabel#logo {font: bold 22px "DejaVu Sans";color:#f4f9fe}
 QLabel#title {font-weight:600;font-size:16px}

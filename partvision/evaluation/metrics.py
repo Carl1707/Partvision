@@ -12,7 +12,7 @@ def iou(a, b):
     return area / max(1, w * h + m * n - area)
 
 
-def score(truth, pred):
+def score(truth, pred, ignored=()):
     pairs = sorted(
         [
             (iou(a.xywh, b.xywh), i, j)
@@ -30,6 +30,20 @@ def score(truth, pred):
         if i not in us and j not in vs:
             us.add(i)
             vs.add(j)
+    # Match valid instances first, then exempt at most one detection per ignored part.
+    exempt = set()
+    for obj in ignored:
+        best = max(
+            (
+                (iou(obj.xywh, b.xywh), j)
+                for j, b in enumerate(pred)
+                if b.kind == obj.kind and j not in vs and j not in exempt
+            ),
+            default=(0, None),
+        )
+        if best[0] >= 0.5:
+            exempt.add(best[1])
+    pred = [b for j, b in enumerate(pred) if j not in exempt]
     t, p = Counter(a.kind for a in truth), Counter(a.kind for a in pred)
     return (
         len(us),

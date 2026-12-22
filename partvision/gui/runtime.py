@@ -22,6 +22,8 @@ def stylesheet():
 
 def prepare():
     if sys.platform.startswith("linux"):
-        local = ROOT / ".runtime" / "libxcb-cursor.so.0"
+        local = ROOT.parent / ".runtime" / "libxcb-cursor.so.0"
+        if not local.is_file():
+            local = ROOT / ".runtime" / "libxcb-cursor.so.0"
         if local.is_file():
             ctypes.CDLL(str(local), mode=ctypes.RTLD_GLOBAL)

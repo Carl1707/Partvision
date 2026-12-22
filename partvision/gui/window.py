@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QSlider,
     QStackedWidget,
     QVBoxLayout,
@@ -31,7 +32,10 @@ from partvision.gui.runtime import stylesheet
 from partvision.gui.widgets import COLORS, Chart, Map, View
 from partvision.image_io import write_image
 from partvision.settings import DEFAULT, ROOT
+from partvision.simulation.flight import overview
 from partvision.simulation.scene_builder import KINDS, LIGHTS, SURFACES
+from partvision.simulation.table import LEVELS
+from partvision.simulation.table import zone as table_zone
 from partvision.sources.pipeline import Pipeline
 
 
@@ -90,17 +94,27 @@ class Window(QMainWindow):
     def __init__(self, camera_index=None):
         super().__init__()
         self.setWindowTitle("PartVision   /   工业零件视觉实验台")
-        self.resize(1260, 800)
-        self.setMinimumSize(1080, 740)
+        # Qt reports logical pixels. On a scaled laptop desktop the available
+        # height may be smaller than the workbench, even at 1080p.
+        available = self.screen().availableGeometry()
+        self.resize(
+            min(1260, available.width() - 32), min(800, available.height() - 64)
+        )
         self.setStyleSheet(stylesheet())
         self.opt = DEFAULT.copy()
         self.pipe = None
         self.frame = None
         self.keys = set()
         center = QWidget()
+        center.setObjectName("workbench")
         self.screens = QStackedWidget()
         self.setCentralWidget(self.screens)
-        self.screens.addWidget(center)
+        center.setMinimumSize(1080, 740)
+        scroll = QScrollArea()
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(center)
+        self.screens.addWidget(scroll)
         self.camera_source = self.selector()
         self.camera_page = CameraPage(self.camera_source)
         self.screens.addWidget(self.camera_page)
@@ -144,7 +158,14 @@ class Window(QMainWindow):
         box.addLayout(bar)
         box.addWidget(self.pages, 1)
         self.view = View()
-        self.pages.addWidget(self.view)
+        live = QWidget()
+        pair = layout()
+        live.setLayout(pair)
+        self.map = Map()
+        self.map.target.connect(self.locate)
+        pair.addWidget(self.map, 4)
+        pair.addWidget(self.view, 6)
+        self.pages.addWidget(live)
         self.view.drag.connect(self.pan)
         self.view.wheel.connect(self.zoom)
         self.view.inspect.connect(self.statusBarMessage)
@@ -227,7 +248,7 @@ class Window(QMainWindow):
         self.mode = QComboBox()
         self.mode.addItems(["自动巡航", "手动移动", "定点观察", "压力测试"])
         self.mode.setToolTip(
-            "自动巡航时高度和倾角随轨迹变化。压力测试会加速并加入噪声、曝光波动和运动模糊。"
+            "压力测试保持零件布局不变，以两倍速度巡航，倾角在 ±25° 间摆动，并加入水平模糊、亮度波动和噪声。"
         )
         self.mode.currentIndexChanged.connect(self.change_mode)
         self.seed = label("", "small")
@@ -302,9 +323,13 @@ class Window(QMainWindow):
         line = layout()
         items(line, label("工作台", "title"), 1, label("点击地图定位", "small"))
         a.addLayout(line)
-        self.map = Map()
-        self.map.target.connect(self.locate)
-        a.addWidget(self.map, 1)
+        self.complexity = QComboBox()
+        self.complexity.setAccessibleName("场景复杂度")
+        self.complexity.addItems(LEVELS)
+        self.complexity.setCurrentIndex(self.opt["complexity"])
+        self.complexity.activated.connect(self.change_complexity)
+        a.addWidget(self.complexity)
+        a.addWidget(label("左侧飞行姿态  /  右侧相机画面", "small"))
         self.zone = label("—")
         a.addWidget(self.zone)
         a.addWidget(label("A 强光   /   B 常光   /   C 弱光", "small"))
@@ -346,7 +371,8 @@ class Window(QMainWindow):
         self.pipe = Pipeline(kind, path, self.opt)
         self.sync_sources()
         self.ctrl.setEnabled(kind == "sim")
-        self.map.setEnabled(kind == "sim")
+        self.map.setVisible(kind == "sim")
+        self.complexity.setEnabled(kind == "sim")
         self.overlay.setEnabled(kind == "sim")
         self.pause.setEnabled(kind != "image")
         self.pause.setText("暂停")
@@ -359,8 +385,7 @@ class Window(QMainWindow):
         self.info.clear()
         self.fps.setText("— FPS")
         self.zone.setText("—")
-        self.map.meta = {}
-        self.map.update()
+        self.map.show_frame(None, note="正在载入飞行姿态…")
         self.view.show_frame(None, note="正在载入…")
         for s in self.stages:
             s.show_frame(None)
@@ -430,6 +455,11 @@ class Window(QMainWindow):
         for k, (s, m) in self.sliders.items():
             s.setValue(round(DEFAULT[k] * m))
         self.mode.setCurrentIndex(0)
+        self.complexity.setCurrentIndex(DEFAULT["complexity"])
+        self.change_complexity(DEFAULT["complexity"])
+
+    def change_complexity(self, index):
+        self.opt["complexity"] = index
         self.start("sim")
 
     def shuffle(self):
@@ -526,6 +556,7 @@ class Window(QMainWindow):
                         "FN",
                         "MAE",
                         "seed",
+                        "complexity",
                         "truth_coin",
                         "truth_nut",
                         "truth_screw",
@@ -576,6 +607,8 @@ class Window(QMainWindow):
         gt = is_sim and self.overlay.isChecked()
         page = self.pages.currentIndex()
         if page == 0:
+            if is_sim:
+                self.map.show_frame(overview(meta))
             self.view.show_frame(
                 f.image, truth if gt else (r.boxes if r else []), "GT " if gt else ""
             )
@@ -589,8 +622,7 @@ class Window(QMainWindow):
         title = "外部输入"
         if is_sim:
             x, y = meta["xy"]
-            i = int((x + 1.6) / 0.8)
-            j = int((1.2 - y) / 0.8)
+            i, j = table_zone(x, y)
             zone = "ABC"[j] + str(i + 1)
             title = f"{zone}   ·   {SURFACES[i]}   /   {LIGHTS[j]}"
 
@@ -614,6 +646,7 @@ class Window(QMainWindow):
                     latency,
                     *(f.metrics or [None] * 4),
                     self.opt["seed"] if is_sim else None,
+                    self.opt["complexity"] if is_sim else None,
                     *t,
                     *p,
                 ]
@@ -628,8 +661,7 @@ class Window(QMainWindow):
                 self.counts, vals + [len(boxes) if boxes is not None else None]
             ):
                 pair[col].setText(str(n) if n is not None else "—")
-        self.map.meta = meta
-        self.map.update()
+
         self.zone.setText(title)
         self.info.setText(f"{f.image.shape[1]} × {f.image.shape[0]}   /   #{f.id:06d}")
         self.device.setText(meta.get("device", "OpenCV"))
@@ -644,7 +676,7 @@ class Window(QMainWindow):
             )
         if now >= self.message_until:
             self.status.setText(
-                "真值按投影框入镜面积 ≥ 70% 统计   ·   点击真值框查看坐标"
+                "真值要求入镜 ≥ 70% 且遮挡 < 50%   ·   点击真值框查看坐标"
                 if is_sim
                 else "外部图像源   ·   无仿真真值"
             )

@@ -7,9 +7,11 @@ from queue import Empty, Queue
 from threading import Event, Thread
 from tkinter import filedialog, messagebox, ttk
 
-from PIL import ImageTk
+from PIL import Image, ImageTk
 
 from partvision.settings import ROOT
+from partvision.simulation.flight import overview
+from partvision.simulation.table import LEVELS
 from vision.detector import NAMES, Detector, Settings
 
 from . import demo
@@ -65,6 +67,7 @@ class App:
         self.bgr = None
         self.photo = None
         self.image_id = None
+        self.flight = None
         self.build()
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.still(demo.frame(), "内置样例")
@@ -87,10 +90,13 @@ class App:
             ttk.Button(top, text=title, command=action).pack(side="left", padx=3)
         sim = ttk.Menubutton(top, text="虚拟场景")
         menu = tk.Menu(sim, tearoff=False)
-        menu.add_command(
-            label="PartVision 自动巡检",
-            command=lambda: self.start("PartVision", simulation_frames, ROOT),
-        )
+        for level, title in enumerate(LEVELS):
+            menu.add_command(
+                label=f"PartVision · {title}",
+                command=lambda i=level: self.start(
+                    LEVELS[i], simulation_frames, (ROOT, i)
+                ),
+            )
         menu.add_command(
             label="内置动态样例",
             command=lambda: self.start("内置动态样例", simulation_frames, None),
@@ -167,7 +173,17 @@ class App:
         w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
         if self.bgr is None or min(w, h) < 5:
             return
-        image = render(self.bgr, self.result, self.view.get(), (w, h))
+        split = int(w * 0.40) if self.flight is not None else 0
+        image = render(self.bgr, self.result, self.view.get(), (w - split, h))
+        if split:
+            left = Image.fromarray(self.flight[:, :, ::-1])
+            left.thumbnail((split - 1, h))
+            pair = Image.new("RGB", (w, h), "#0B1118")
+            pair.paste(left, ((split - left.width) // 2, (h - left.height) // 2))
+            pair.paste(
+                image, (split + (w - split - image.width) // 2, (h - image.height) // 2)
+            )
+            image = pair
         # 同一分辨率下复用 Tk 图像和画布对象，减少高分屏逐帧分配。
         if (
             self.photo is None
@@ -207,6 +223,7 @@ class App:
 
     def still(self, bgr, name):
         self.finish()
+        self.flight = None
         self.source.configure(text=name[:28])
         self.bgr = bgr
         self.refresh()
@@ -223,7 +240,7 @@ class App:
         if path:
             try:
                 self.still(read_image(path), Path(path).name)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - surface input and device errors in the GUI
                 messagebox.showerror("图片读取失败", str(exc))
 
     def video(self):
@@ -248,10 +265,11 @@ class App:
             title="选择可信的 PartVision 根目录，将运行该目录的仿真代码"
         )
         if path:
-            self.start("PartVision", simulation_frames, path)
+            self.start("PartVision", simulation_frames, (path, 1))
 
     def start(self, name, factory, arg):
         self.finish()
+        self.flight = None
         self.bgr = None
         self.photo = None
         self.canvas.delete("all")
@@ -285,12 +303,19 @@ class App:
                         return
                 if stop.is_set():
                     return
+                flight = None
+                if isinstance(bgr, tuple):
+                    bgr, meta = bgr
+                    if "camera" in meta:
+                        flight = overview(meta)
                 cfg = self.settings
                 start = time.perf_counter()
                 result = Detector(cfg).process(bgr)
-                out.put((bgr, result, (time.perf_counter() - start) * 1000, cfg))
+                out.put(
+                    (bgr, result, (time.perf_counter() - start) * 1000, cfg, flight)
+                )
             last = "播放结束"
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - surface input and device errors in the GUI
             last = f"输入失败  ·  {exc}"
         finally:
             frames.close()
@@ -323,7 +348,7 @@ class App:
                 if isinstance(item, str):
                     self.finish(item)
                 else:
-                    bgr, result, elapsed, cfg = item
+                    bgr, result, elapsed, cfg, self.flight = item
                     self.count_frame()
                     if cfg == self.settings:
                         self.display(bgr, result, elapsed)

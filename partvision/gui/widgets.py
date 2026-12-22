@@ -4,9 +4,9 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
-from partvision.gui.runtime import MONO_FONT, UI_FONT
+from partvision.gui.runtime import UI_FONT
+from partvision.simulation.flight import unproject
 from partvision.simulation.scene_builder import KINDS
-from partvision.simulation.trajectory import PATH
 
 COLORS = ["#f6b94d", "#35c5fa", "#38d3a1"]
 
@@ -108,55 +108,21 @@ class View(QWidget):
         self.wheel.emit(e.angleDelta().y() // 120)
 
 
-class Map(QWidget):
+class Map(View):
     target = Signal(float, float)
 
     def __init__(self):
         super().__init__()
-        self.meta = {}
-        self.setMinimumHeight(115)
         self.setCursor(Qt.PointingHandCursor)
 
     def mousePressEvent(self, e):
-        self.target.emit(
-            3.2 * e.position().x() / self.width() - 1.6,
-            1.2 - 2.4 * e.position().y() / self.height(),
-        )
-
-    def paintEvent(self, e):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        w, h = self.width() / 4, self.height() / 3
-        p.setFont(QFont(MONO_FONT, 9))
-        for i in range(4):
-            for j in range(3):
-                c = QColor(["#647487", "#485d71", "#775945", "#283340"][i]).lighter(
-                    120 - 20 * j
-                )
-                r = QRectF(w * i + 1, h * j + 1, w - 2, h - 2)
-                p.setBrush(c)
-                p.setPen(Qt.NoPen)
-                p.drawRoundedRect(r, 4, 4)
-                p.setPen(QColor("#cedae6"))
-                p.drawText(
-                    r.adjusted(6, 3, 0, 0),
-                    Qt.AlignLeft | Qt.AlignTop,
-                    "ABC"[j] + str(i + 1),
-                )
-        if not self.meta:
-            return
-
-        def pt(q):
-            return QPointF((q[0] + 1.6) * w / 0.8, (1.2 - q[1]) * h / 0.8)
-
-        p.setPen(QPen(QColor("#9eb4bd"), 1, Qt.DashLine))
-        p.setBrush(Qt.NoBrush)
-        p.drawPolyline(QPolygonF([pt(q) for q in PATH[::6]]))
-        p.setPen(QPen(QColor("#65ffde"), 2))
-        p.setBrush(QColor("#504aead1"))
-        p.drawPolygon(QPolygonF([pt(q) for q in self.meta["quad"]]))
-        p.setBrush(QColor("white"))
-        p.drawEllipse(pt(self.meta["xy"]), 3, 3)
+        if self.arr is not None and self.rect_img.contains(e.position()):
+            pt = (e.position() - self.rect_img.topLeft()) * (
+                self.arr.shape[1] / self.rect_img.width()
+            )
+            target = unproject(pt.x(), pt.y())
+            if target:
+                self.target.emit(*target)
 
 
 class Chart(QWidget):
