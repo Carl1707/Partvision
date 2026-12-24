@@ -7,15 +7,65 @@ from pathlib import Path
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from partvision.gui.window import Window
 from partvision.image_io import write_image
+from partvision.simulation.flight import project
+from partvision.tests import demo
 
 
 class Desktop(unittest.TestCase):
+    @patch("partvision.sources.simulation_camera.SimulationCamera")
+    def test_split_on_paused_frame_and_image(self, camera):
+        app = QApplication.instance() or QApplication([])
+        image = demo.frame()
+        camera.return_value.read.return_value = (image, {})
+        w = Window()
+        self.addCleanup(w.close)
+        w.show()
+
+        def wait_count(total):
+            end = time.monotonic() + 5
+            while w.counts[-1][1].text() != str(total) and time.monotonic() < end:
+                app.processEvents()
+                time.sleep(0.005)
+            self.assertEqual(w.counts[-1][1].text(), str(total), w.pipe.error)
+            self.assertEqual(len(w.frame.result.boxes), total)
+
+        self.assertTrue(w.split.isChecked())
+        wait_count(7)
+        w.toggle()
+        w.page(1)
+        frame_id, records = w.frame.id, len(w.history)
+        w.split.click()
+        wait_count(6)
+        self.assertTrue(w.pipe.paused)
+        self.assertEqual(w.frame.id, frame_id)
+        self.assertEqual(len(w.history), records)
+        self.assertFalse(w.camera_split.isChecked())
+        self.assertFalse(w.frame.split)
+        # Pause immediately after a live toggle, before Qt receives the next frame.
+        w.toggle()
+        w.split.click()
+        w.toggle()
+        wait_count(7)
+        self.assertEqual(w.frame.id, frame_id)
+        w.split.click()
+        wait_count(6)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "粘连.png")
+            write_image(path, image)
+            w.start("image", path)
+            wait_count(6)
+            w.split.click()
+            wait_count(7)
+            self.assertEqual(len(w.history), 1)
+            self.assertTrue(w.frame.split)
+            self.assertTrue(w.camera_split.isChecked())
+
     @patch("partvision.sources.pipeline.Detector.process", return_value=None)
     def test_controls(self, _process):
         app = QApplication.instance() or QApplication([])
@@ -48,9 +98,32 @@ class Desktop(unittest.TestCase):
             with path.open(encoding="utf-8-sig") as f:
                 record = next(csv.DictReader(f))
             self.assertEqual(int(record["complexity"]), w.opt["complexity"])
+            self.assertEqual(record["split"], "True")
         w.overlay.click()
-        w.locate(0.4, 0)
+        m = w.map
+        wait_for(lambda: not m.rect_img.isEmpty())
+        scale = m.rect_img.width() / m.arr.shape[1]
+
+        def screen(pt):
+            return (m.rect_img.topLeft() + pt * scale).toPoint()
+
+        QTest.mouseClick(m, Qt.LeftButton, pos=screen(QPointF(*project((0.4, 0)))))
         wait_for(lambda: w.zone.text().startswith("B3"))
+        self.assertEqual(w.mode.currentIndex(), 2)
+        start = screen(m.icon)
+        QTest.mousePress(m, Qt.LeftButton, pos=start)
+        x, y = w.pipe.opt["target"]
+        self.assertAlmostEqual(x, 0.4, delta=0.03)
+        self.assertAlmostEqual(y, 0, delta=0.03)
+        end = start - QPoint(round(144 * scale), 0)
+        QTest.mouseMove(m, end)
+        wait_for(lambda: w.zone.text().startswith("B2"))
+        self.assertAlmostEqual(w.frame.meta["xy"][0], x - 1, delta=0.03)
+        QTest.mouseMove(m, start)
+        QTest.mouseRelease(m, Qt.LeftButton, pos=start)
+        QTest.mouseMove(m, end)
+        wait_for(lambda: w.zone.text().startswith("B3"))
+        self.assertAlmostEqual(w.pipe.opt["target"][0], x, delta=0.01)
         w.toggle()
         self.assertEqual(w.counts[-1][1].text(), "—")
         for k in (1, 2, 0):

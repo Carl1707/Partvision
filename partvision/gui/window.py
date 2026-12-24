@@ -32,11 +32,11 @@ from partvision.gui.runtime import stylesheet
 from partvision.gui.widgets import COLORS, Chart, Map, View
 from partvision.image_io import write_image
 from partvision.settings import DEFAULT, ROOT
-from partvision.simulation.flight import overview
 from partvision.simulation.scene_builder import KINDS, LIGHTS, SURFACES
 from partvision.simulation.table import LEVELS
 from partvision.simulation.table import zone as table_zone
 from partvision.sources.pipeline import Pipeline
+from vision.detector import Settings
 
 
 def label(t, name=""):
@@ -83,6 +83,20 @@ SOURCES = ("sim", "camera", "image", "video")
 
 
 class Window(QMainWindow):
+    def split_button(self):
+        toggle = button("分离轻微粘连", self.change_split)
+        toggle.setCheckable(True)
+        toggle.setChecked(self.opt["split"])
+        toggle.setToolTip("尝试分开边缘相接的两个零件，分别识别和计数。")
+        return toggle
+
+    def change_split(self, enabled):
+        self.opt["split"] = enabled
+        self.split.setChecked(enabled)
+        self.camera_split.setChecked(enabled)
+        self.pipe.set_split(enabled, self.frame)
+        self.last_panel = self.last_stage = 0
+
     def selector(self):
         combo = QComboBox()
         combo.addItems(["MuJoCo  仿真", "真实摄像头", "本地图片", "本地视频"])
@@ -101,7 +115,7 @@ class Window(QMainWindow):
             min(1260, available.width() - 32), min(800, available.height() - 64)
         )
         self.setStyleSheet(stylesheet())
-        self.opt = DEFAULT.copy()
+        self.opt = dict(DEFAULT, split=Settings.split)
         self.pipe = None
         self.frame = None
         self.keys = set()
@@ -116,7 +130,8 @@ class Window(QMainWindow):
         scroll.setWidget(center)
         self.screens.addWidget(scroll)
         self.camera_source = self.selector()
-        self.camera_page = CameraPage(self.camera_source)
+        self.camera_split = self.split_button()
+        self.camera_page = CameraPage(self.camera_source, self.camera_split)
         self.screens.addWidget(self.camera_page)
         outer = layout(True)
         outer.setContentsMargins(20, 14, 20, 14)
@@ -150,11 +165,12 @@ class Window(QMainWindow):
         left.addWidget(screen, 1)
         self.source = self.selector()
         self.info = label("启动中", "small")
+        self.split = self.split_button()
         self.overlay = button("显示真值框", self.refresh)
         self.overlay.setCheckable(True)
         self.pause = button("暂停", self.toggle)
         bar = layout()
-        items(bar, self.source, self.info, 1, self.overlay, self.pause)
+        items(bar, self.source, self.info, 1, self.split, self.overlay, self.pause)
         box.addLayout(bar)
         box.addWidget(self.pages, 1)
         self.view = View()
@@ -321,7 +337,7 @@ class Window(QMainWindow):
         card, a = panel()
         side.addWidget(card, 1)
         line = layout()
-        items(line, label("工作台", "title"), 1, label("点击地图定位", "small"))
+        items(line, label("工作台", "title"), 1, label("点击定位 · 拖动相机", "small"))
         a.addLayout(line)
         self.complexity = QComboBox()
         self.complexity.setAccessibleName("场景复杂度")
@@ -385,7 +401,7 @@ class Window(QMainWindow):
         self.info.clear()
         self.fps.setText("— FPS")
         self.zone.setText("—")
-        self.map.show_frame(None, note="正在载入飞行姿态…")
+        self.map.show_overview(None)
         self.view.show_frame(None, note="正在载入…")
         for s in self.stages:
             s.show_frame(None)
@@ -443,6 +459,11 @@ class Window(QMainWindow):
         if self.pipe.kind in ("image", "camera"):
             return
         self.pipe.paused = not self.pipe.paused
+        if self.pipe.paused and self.frame is not None:
+            if self.frame.split != self.opt["split"]:
+                self.pipe.set_split(self.opt["split"], self.frame)
+            else:
+                self.refresh()
         self.pause.setText("继续" if self.pipe.paused else "暂停")
         self.fps.setText("PAUSED" if self.pipe.paused else "— FPS")
         self.last_rate = time.perf_counter()
@@ -563,6 +584,7 @@ class Window(QMainWindow):
                         "pred_coin",
                         "pred_nut",
                         "pred_screw",
+                        "split",
                     ]
                 )
                 writer.writerows(self.history)
@@ -586,12 +608,20 @@ class Window(QMainWindow):
             f = self.pipe.ready.get_nowait()
         except Empty:
             return
+        if self.frame is not None:
+            if f.id < self.frame.id or (self.pipe.paused and f.id != self.frame.id):
+                return
+        if f.split != self.opt["split"]:
+            if self.frame is None:
+                self.pipe.set_split(self.opt["split"], f)
+            return
         self.frame = f
         if self.pipe.kind == "camera":
             self.camera_page.display(f)
             return
         now = time.perf_counter()
-        self.rate_count += 1
+        if not self.pipe.paused:
+            self.rate_count += 1
         if now - self.last_rate >= 1 and not self.pipe.paused:
             self.fps.setText(f"{self.rate_count / (now - self.last_rate):.1f} FPS")
             self.last_rate = now
@@ -608,7 +638,7 @@ class Window(QMainWindow):
         page = self.pages.currentIndex()
         if page == 0:
             if is_sim:
-                self.map.show_frame(overview(meta))
+                self.map.show_overview(meta)
             self.view.show_frame(
                 f.image, truth if gt else (r.boxes if r else []), "GT " if gt else ""
             )
@@ -637,6 +667,11 @@ class Window(QMainWindow):
         p = count(r.boxes if r else None)
         if new:
             latency = (time.perf_counter() - f.start) * 1000
+            if self.history and self.history[-1][0] == f.id:
+                # Replace the original measurement, excluding time spent paused.
+                latency = self.history.pop()[4]
+                self.times.pop()
+                self.last_panel = self.last_stage = 0
             self.history.append(
                 [
                     f.id,
@@ -649,6 +684,7 @@ class Window(QMainWindow):
                     self.opt["complexity"] if is_sim else None,
                     *t,
                     *p,
+                    f.split,
                 ]
             )
             self.times.append([f.read_ms, f.detect_ms, latency])

@@ -1,20 +1,16 @@
-"""识别与 Tk 界面输入输出回归测试，不打开窗口或真实摄像头。"""
+"""识别算法和工作台流水线回归测试。"""
 
-import csv
-import tempfile
 import unittest
-from pathlib import Path
-from threading import Event, get_ident
+from threading import get_ident
 from unittest.mock import patch
 
 import cv2
 import numpy as np
 
-from recognition_gui import demo
-from recognition_gui.inputs import read_image, simulation_frames, video_frames
-from recognition_gui.rendering import center, save_result
 from partvision.settings import DEFAULT, ROOT
+from partvision.sources.media import Media
 from partvision.sources.pipeline import Pipeline
+from partvision.tests import demo
 from vision.detector import Detector
 from vision.processing import otsu_threshold
 
@@ -48,19 +44,21 @@ class RecognitionTests(unittest.TestCase):
 
             def read(self, dt, opt):
                 calls.append(("read", get_ident()))
-                return image, {"truth": object()}
+                return image, {"truth": []}
 
             def close(self):
                 calls.append(("close", get_ident()))
 
         with patch("partvision.sources.simulation_camera.SimulationCamera", Camera):
-            frames = simulation_frames(ROOT, lambda: 24, Event())
+            pipeline = Pipeline("sim", None, DEFAULT)
             try:
-                self.assertIs(next(frames), image)
+                frame = pipeline.ready.get(timeout=5)
+                self.assertIs(frame.image, image)
+                self.assertIsNotNone(frame.metrics)
             finally:
-                frames.close()
+                pipeline.close()
         self.assertEqual(DEFAULT, original)
-        self.assertEqual(sizes, [(1920, 1080)])
+        self.assertEqual(sizes, [(DEFAULT["width"], DEFAULT["height"])])
         self.assertEqual(calls[0][0], "open")
         self.assertEqual(calls[-1][0], "close")
         self.assertEqual(len({thread for _, thread in calls}), 1)
@@ -95,7 +93,8 @@ class RecognitionTests(unittest.TestCase):
         ]:
             with self.subTest(name=name):
                 self.check_frame(
-                    read_image(ROOT / "assets" / "samples" / (name + ".png")), counts
+                    Media("image", ROOT / "assets" / "samples" / (name + ".png")).image,
+                    counts,
                 )
 
     def test_contact_rotation_and_scale(self):
@@ -111,7 +110,8 @@ class RecognitionTests(unittest.TestCase):
                             any(
                                 b.kind == 0
                                 and np.hypot(
-                                    center(b)[0] / s - x, center(b)[1] / s - 150
+                                    (b.xywh[0] + b.xywh[2] // 2) / s - x,
+                                    (b.xywh[1] + b.xywh[3] // 2) / s - 150,
                                 )
                                 < 8
                                 for b in result.boxes
@@ -126,45 +126,6 @@ class RecognitionTests(unittest.TestCase):
         self.check_frame(255 - demo.frame(), (3, 2, 2))
         for level in [0, 128, 255]:
             self.check_frame(np.full((480, 640, 3), level, np.uint8), (0, 0, 0))
-
-    def test_export(self):
-        image = demo.frame()
-        result = Detector().process(image)
-        with tempfile.TemporaryDirectory() as folder:
-            stem = save_result(Path(folder), image, result)
-            self.assertEqual(read_image(stem.with_suffix(".png")).shape, image.shape)
-            with stem.with_suffix(".csv").open(encoding="utf-8-sig") as f:
-                rows = list(csv.DictReader(f))
-            self.assertEqual(len(rows), len(result.boxes))
-            for row, box in zip(rows, result.boxes):
-                self.assertEqual((int(row["中心X"]), int(row["中心Y"])), center(box))
-
-    def test_video_sampling(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = str(Path(folder) / "抽帧.avi")
-            writer = cv2.VideoWriter(
-                path, cv2.VideoWriter_fourcc(*"MJPG"), 20, (320, 180)
-            )
-            self.assertTrue(writer.isOpened())
-            for i in range(10):
-                writer.write(np.full((180, 320, 3), 20 * i, np.uint8))
-            writer.release()
-            frames = list(video_frames(path, lambda: 5, Event()))
-            np.testing.assert_allclose(
-                [im.mean() for im in frames], [0, 80, 160], atol=3
-            )
-
-    @patch("recognition_gui.inputs.cv2.VideoCapture")
-    def test_camera_disconnect(self, capture):
-        cap = capture.return_value
-        cap.get.return_value = 30
-        cap.grab.side_effect = [True, False]
-        cap.retrieve.return_value = True, demo.frame()
-        frames = video_frames(0, lambda: 8, Event())
-        self.check_frame(next(frames), (3, 2, 2))
-        with self.assertRaises(OSError):
-            next(frames)
-        cap.release.assert_called_once()
 
 
 if __name__ == "__main__":

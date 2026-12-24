@@ -9,7 +9,7 @@ from partvision.simulation.scene_builder import KINDS
 
 
 class CameraPage(QWidget):
-    def __init__(self, selector):
+    def __init__(self, selector, split):
         super().__init__()
         row = QHBoxLayout(self)
         row.setContentsMargins(18, 18, 18, 18)
@@ -23,6 +23,7 @@ class CameraPage(QWidget):
         col = QVBoxLayout(side)
         col.setContentsMargins(20, 22, 20, 22)
         col.addWidget(selector)
+        col.addWidget(split)
         col.addSpacing(30)
         head = QLabel("当前画面")
         head.setObjectName("title")

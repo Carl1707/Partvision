@@ -7,6 +7,8 @@ __pycache__/
 .ruff_cache/
 .runtime/
 
+图像处理汇报配图/
+
 !/partvision/results/PartVision-demo.mp4
 .env
 .env.*

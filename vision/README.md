@@ -14,7 +14,7 @@ for box in result.boxes:
 
 ## 输入与生命周期
 
-- [Pipeline.process](../partvision/sources/pipeline.py) 在视觉线程中为每个输入源创建一次无参数的 `Detector()`，逐帧同步调用。切换来源或重载场景会重建实例。[Tk 界面](../recognition_gui/app.py) 使用同一入口并传入可调参数。
+- [Pipeline.process](../partvision/sources/pipeline.py) 在视觉线程中逐帧调用检测器。切换来源、重载场景或切换「分离轻微粘连」时，按当前开关状态创建 `Detector(Settings(split=...))`。关闭时跳过 `split_contact`，直接对完整轮廓分类。
 - 输入是原始分辨率的 NumPy 数组，形状为 `(H, W, 3)`，类型为 `uint8`，通道顺序 BGR。请用 `h, w = bgr.shape[:2]` 获取实际尺寸。原图还要交给前端，绘制或原地修改前请先复制。
 - 只使用输入像素。仿真真值、相机姿态和评测数据由外层处理。请勿在检测器中打开设备、调用 Qt 或使用 imshow、waitKey。
 - 采集队列可能丢弃旧帧，不能假设相邻调用总是相隔 1/60 秒。算法报错会中止本次输入，修正后重新选择来源即可。
@@ -57,7 +57,7 @@ for box in result.boxes:
 | 课程硬币 | 10 | 0 | 0 | Lec10/Coins.png |
 | 课件轮廓 | 2 | 2 | 4 | 作业课件第 3 页的识别截图，手工选择 8 个物体区域并二值化去除文字和标注，保留原相对位置。仅作形状回归测试 |
 | 木纹仿真 | 4 | 4 | 1 | partvision/assets/camera-preview.png 裁去界面，计数包含边缘可辨认的残件，未使用仿真真值 |
-| 内置样例 | 3 | 2 | 2 | [demo.py](../recognition_gui/demo.py) 生成，左上两枚硬币轻微接触 |
+| 合成测试图 | 3 | 2 | 2 | [demo.py](../partvision/tests/demo.py) 生成，左上两枚硬币轻微接触 |
 
 
-[调参说明](../recognition_gui/README.md) · [离线评测](../README.md#测试与评测) · [匹配规则](../partvision/evaluation/metrics.py)
+[工作台说明](../partvision/README.md) · [离线评测](../README.md#测试与评测) · [匹配规则](../partvision/evaluation/metrics.py)

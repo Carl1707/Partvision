@@ -1,6 +1,7 @@
 import threading
 import time
-from dataclasses import dataclass
+from collections import deque
+from dataclasses import dataclass, replace
 from queue import Empty, Full, Queue
 
 import numpy as np
@@ -8,7 +9,7 @@ import numpy as np
 from partvision.evaluation.metrics import score
 from partvision.sources.media import Media
 from partvision.sources.usb_camera import USBCamera
-from vision.detector import Detector, Result
+from vision.detector import Detector, Result, Settings
 
 
 @dataclass
@@ -21,6 +22,7 @@ class Frame:
     result: Result | None = None
     detect_ms: float = 0.0
     metrics: tuple | None = None
+    split: bool = Settings.split
 
 
 class Pipeline:
@@ -31,6 +33,7 @@ class Pipeline:
         self.opt = opt.copy()
         self.raw = Queue(1)
         self.ready = Queue(2)
+        self.recheck = deque(maxlen=1)
         self.done = threading.Event()
         self.paused = False
         self.error = ""
@@ -53,6 +56,12 @@ class Pipeline:
                 pass
             q.put_nowait(item)
 
+    def set_split(self, enabled, frame):
+        self.opt["split"] = enabled
+        if frame is not None and (self.paused or self.kind == "image"):
+            # Reuse the displayed pixels without modifying the frame Qt is drawing.
+            self.recheck.append(replace(frame, result=None, metrics=None, detect_ms=0))
+
     def capture(self):
         src = None
         try:
@@ -70,6 +79,8 @@ class Pipeline:
             prev = deadline = time.perf_counter()
             idx = 0
             while not self.done.is_set():
+                if self.recheck:
+                    self.publish(self.raw, self.recheck.pop(), 0)
                 if idx and (self.paused or self.kind == "image"):
                     self.done.wait(0.01)
                     prev = deadline = time.perf_counter()
@@ -97,12 +108,17 @@ class Pipeline:
 
     def process(self):
         try:
-            det = Detector()
+            split = self.opt.get("split", Settings.split)
+            det = Detector(Settings(split=split))
             while not self.done.is_set():
                 try:
                     frame = self.raw.get(timeout=0.1)
                 except Empty:
                     continue
+                frame.split = self.opt.get("split", Settings.split)
+                if frame.split != split:
+                    split = frame.split
+                    det = Detector(Settings(split=split))
                 t = time.perf_counter()
                 frame.result = det.process(frame.image)
                 if frame.result is not None:

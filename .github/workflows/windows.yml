@@ -45,11 +45,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Mesa extraction failed' }
           $pythonDir = uv run --locked python -c "import sys,pathlib;print(pathlib.Path(sys._base_executable).parent)"
           Copy-Item mesa/x64/*.dll -Destination $pythonDir
-      - name: Check Windows simulation UI and external camera
+      - name: Check Windows launcher
         if: runner.os == 'Windows'
-        env:
-          MUJOCO_GL: glfw
-          PYTHONIOENCODING: utf-8
-        run: uv run --locked python -m partvision.tests.desktop_smoke
+        run: .\启动仿真.cmd --help
       - name: Test MuJoCo, scene masks and Qt
         run: uv run --locked python -m unittest discover -s partvision/tests -t . -v

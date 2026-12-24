@@ -63,6 +63,10 @@ class CameraTests(unittest.TestCase):
         self.assertFalse(w.overlay.isVisible())
         self.assertFalse(w.map.isVisible())
         self.assertTrue(w.camera_source.isVisible())
+        self.assertTrue(w.camera_split.isVisible())
+        w.camera_split.click()
+        wait(lambda: not w.frame.split)
+        self.assertFalse(w.split.isChecked())
 
         def values():
             return [v.text() for v in w.camera_page.values]
@@ -85,6 +89,8 @@ class CameraTests(unittest.TestCase):
             wait(lambda: w.frame is not None)
             self.assertTrue(w.ctrl.isVisible())
             self.assertTrue(w.overlay.isVisible())
+            self.assertTrue(w.split.isVisible())
+            self.assertFalse(w.frame.split)
             self.assertFalse(w.camera_page.isVisible())
             dev.release.assert_called_once()
             next_device = Mock()

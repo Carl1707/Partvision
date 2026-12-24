@@ -19,11 +19,20 @@ def project(xy, z=0):
     ).astype(np.int32)
 
 
-def unproject(u, v):
+def unproject(u, v, *, clamp=False):
     y = (340 - v) / 108
     x = (u - 400 - 22 * y) / 144
+    if clamp:
+        return max(-HALF_X, min(x, HALF_X)), max(-HALF_Y, min(y, HALF_Y))
     if abs(x) <= HALF_X and abs(y) <= HALF_Y:
         return x, y
+
+
+def camera_icon(meta):
+    camera = meta["camera"]
+    tip = project(camera, camera[2])
+    rot = cv2.getRotationMatrix2D((0, 0), meta["angle"], 1)[:, :2]
+    return tip, rot
 
 
 def overview(meta):
@@ -55,7 +64,7 @@ def overview(meta):
             im, route[i], route[min(i + 5, len(route) - 1)], (191, 180, 160), 2, AA
         )
     camera = meta["camera"]
-    tip = project(camera, camera[2])
+    tip, rot = camera_icon(meta)
     quad = project(meta["quad"])
     shaded = im.copy()
     cv2.fillConvexPoly(shaded, quad, CYAN)
@@ -65,7 +74,6 @@ def overview(meta):
         cv2.line(im, tip, pt, CYAN, 2, AA)
     cv2.line(im, tip, project(meta["xy"]), WHITE, 2, AA)
     angle = meta["angle"]
-    rot = cv2.getRotationMatrix2D((0, 0), angle, 1)[:, :2]
     for shape, color in [
         ([[-10, -15], [10, -15], [14, 0], [-14, 0]], CYAN),
         ([[-24, -43], [24, -43], [24, -15], [-24, -15]], WHITE),

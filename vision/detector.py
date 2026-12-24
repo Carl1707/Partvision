@@ -1,4 +1,4 @@
-"""两个界面共用的识别入口。输入为原始 BGR 图像，输出框使用原图坐标。"""
+"""工作台和离线评测的识别入口。输入为原始 BGR 图像，输出框使用原图坐标。"""
 
 from dataclasses import dataclass, field
 
