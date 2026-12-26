@@ -18,9 +18,33 @@ if __name__ == "__main__":
     app = QApplication(sys.argv)
     parser = argparse.ArgumentParser(description="PartVision")
     parser.add_argument(
-        "--camera", type=int, metavar="INDEX", help="直接打开指定真实摄像头"
+        "--camera",
+        nargs="?",
+        type=int,
+        const=-1,
+        default=None,
+        metavar="INDEX",
+        help="直接打开手机摄像头（可选 scrcpy 相机编号，默认读取配置）",
+    )
+    parser.add_argument(
+        "--phone", action="store_true", help="同 --camera（手机摄像头）"
+    )
+    parser.add_argument(
+        "--phone-screen",
+        action="store_true",
+        help="手机摄像头使用相机 App 镜像模式（点击画面对焦）",
     )
     args = parser.parse_args(app.arguments()[1:])
-    window = Window(args.camera)
+    overrides = {}
+    if args.phone_screen:
+        overrides["phone_mode"] = "screen"
+    if args.camera is not None and args.camera >= 0:
+        overrides["phone_camera_id"] = args.camera
+    open_camera = args.phone or args.phone_screen or args.camera is not None
+    window = Window(
+        None,
+        "camera" if open_camera else None,
+        overrides or None,
+    )
     window.show()
     sys.exit(app.exec())

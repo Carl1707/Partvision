@@ -8,3 +8,16 @@ speed = 0.18
 height_m = 0.32
 tilt_deg = 12
 shadow_size = 6144
+
+# 手机摄像头（USB + scrcpy）
+# camera: 相机直出，连续自动对焦；screen: 镜像手机相机 App，点击画面对焦
+phone_mode = "screen"
+phone_camera_id = 2         # 华为 Pura 70: 2 可用（0 为黑屏）；-1 自动，或填 --list-cameras 编号
+phone_camera_facing = "back"
+phone_fps = 30
+phone_torch = false
+phone_zoom = 1.0
+phone_crop = [0.0, 0.12, 1.0, 0.63]   # screen 模式裁剪比例 [x0, y0, x1, y1]
+phone_startup_wait = 2.0
+phone_center_focus = true
+phone_connect_timeout = 15.0

@@ -38,11 +38,12 @@ class CameraTests(unittest.TestCase):
         dev.release.assert_called_once()
 
     @patch("partvision.sources.pipeline.Detector")
-    @patch("partvision.sources.usb_camera.cv2.VideoCapture")
-    def test_camera_page(self, open_device, detector):
+    @patch("partvision.sources.phone_camera.PhoneCamera")
+    def test_camera_page(self, phone_cls, detector):
         app = QApplication.instance() or QApplication([])
-        dev = open_device.return_value
-        dev.read.return_value = True, np.zeros((240, 320, 3), np.uint8)
+        phone = phone_cls.return_value
+        phone.read.return_value = (np.zeros((240, 320, 3), np.uint8), {})
+        phone.tap.return_value = True
         process = detector.return_value.process
         process.return_value = None
         w = Window(3)
@@ -57,13 +58,16 @@ class CameraTests(unittest.TestCase):
             self.assertTrue(check())
 
         wait(lambda: w.frame is not None)
-        open_device.assert_called_once_with(3)
+        phone_cls.assert_called_once()
         self.assertTrue(w.camera_page.isVisible())
         self.assertFalse(w.ctrl.isVisible())
         self.assertFalse(w.overlay.isVisible())
         self.assertFalse(w.map.isVisible())
         self.assertTrue(w.camera_source.isVisible())
         self.assertTrue(w.camera_split.isVisible())
+        labels = [w.source.itemText(i) for i in range(w.source.count())]
+        self.assertIn("手机摄像头", labels)
+        self.assertEqual(sum("摄像头" in label for label in labels), 1)
         w.camera_split.click()
         wait(lambda: not w.frame.split)
         self.assertFalse(w.split.isChecked())
@@ -76,10 +80,11 @@ class CameraTests(unittest.TestCase):
         wait(lambda: values() == ["0"] * 4)
         process.return_value = Result([Box(i, (20, 10, 20, 20)) for i in [2, 0, 2]])
         wait(lambda: values() == ["1", "0", "2", "3"])
-        with patch("partvision.gui.window.QInputDialog.getInt", return_value=(0, False)):
-            w.choose(1)
-        self.assertEqual(w.pipe.path, 3)
-        dev.read.return_value = False, None
+        w.camera_page.tap.emit(0.5, 0.25)
+        phone.tap.assert_called_once()
+        self.assertAlmostEqual(phone.tap.call_args.args[0], 0.5)
+        self.assertAlmostEqual(phone.tap.call_args.args[1], 0.25)
+        phone.read.side_effect = RuntimeError("断开")
         wait(lambda: w.camera_page.state.text() == "设备不可用")
         self.assertEqual(values(), ["—"] * 4)
         self.assertIsNone(w.camera_page.view.arr)
@@ -92,13 +97,12 @@ class CameraTests(unittest.TestCase):
             self.assertTrue(w.split.isVisible())
             self.assertFalse(w.frame.split)
             self.assertFalse(w.camera_page.isVisible())
-            dev.release.assert_called_once()
-            next_device = Mock()
-            next_device.read.return_value = True, np.zeros((240, 320, 3), np.uint8)
-            open_device.return_value = next_device
-            with patch("partvision.gui.window.QInputDialog.getInt", return_value=(2, True)):
-                w.source.activated.emit(1)
+            phone.close.assert_called_once()
+            phone.read.side_effect = None
+            phone.read.return_value = (np.zeros((240, 320, 3), np.uint8), {})
+            w.source.activated.emit(1)
             wait(lambda: w.frame is not None)
             self.assertTrue(w.camera_page.isVisible())
+            self.assertEqual(phone_cls.call_count, 2)
             w.close()
-            next_device.release.assert_called_once()
+            self.assertGreaterEqual(phone.close.call_count, 2)

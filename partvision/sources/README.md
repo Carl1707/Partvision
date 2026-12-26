@@ -10,7 +10,7 @@
 uv run --locked python -m partvision.main --camera 0
 ```
 
-也可以从完整界面左上角的来源下拉框选择“真实摄像头”。在摄像头页右上角可重新选择设备或切回仿真。下方的「分离轻微粘连」与工作台同步。摄像头模式显示画面、检测框、分类计数与合计。算法未接入时会显示横线。断开后画面和计数会清空，重新连接后再次选择设备。
+也可以从完整界面左上角的来源下拉框选择“手机摄像头”（当前真实的摄像头来源由 [phone_camera.py](phone_camera.py) 提供）。在摄像头页右上角可重新选择设备或切回仿真。下方的「分离轻微粘连」与工作台同步。摄像头模式显示画面、检测框、分类计数与合计。算法未接入时会显示横线。断开后画面和计数会清空，重新连接后再次选择设备。
 
 ![摄像头精简界面，示例输入来自仿真图片](../assets/camera-preview.png)
 
@@ -40,3 +40,13 @@ uv run --locked python -m unittest partvision.tests.test_camera -v
 ```
 
 实机验收时，先确认设备未被会议软件占用，并允许应用访问摄像头。Linux 可用 `ls -l /dev/video*` 查看权限，安装 v4l-utils 后可用 `v4l2-ctl --list-devices` 和 `v4l2-ctl -d /dev/video0 --list-formats-ext` 查看设备和模式。一个设备可能暴露多个节点。依次检查画面比例、红蓝通道、切回仿真后设备是否释放、再次打开与断连提示。没有识别结果时请先确认画面正常，再检查 Detector 的返回值。
+
+## 手机摄像头（USB + scrcpy）
+
+[phone_camera.py](phone_camera.py) 通过 scrcpy + Windows 命名管道 + PyAV 把手机摄像头接入同一接口，自动从上级目录或 `SCRCPY_PATH` 查找 `scrcpy.exe`。需要开启手机 USB 调试并保持已解锁（锁屏时 Android 会让相机直出变黑）。参数在 [default.toml](../configs/default.toml) 的 `phone_*` 项。
+
+```bash
+python -m partvision.main --phone          # 相机直出，连续自动对焦
+python -m partvision.main --phone-screen   # 镜像手机相机 App，点击画面对焦
+python -m partvision.sources.phone_camera  # 独立预览（加 --mode screen 切换对焦方式）
+```

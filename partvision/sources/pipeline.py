@@ -8,7 +8,6 @@ import numpy as np
 
 from partvision.evaluation.metrics import score
 from partvision.sources.media import Media
-from partvision.sources.usb_camera import USBCamera
 from vision.detector import Detector, Result, Settings
 
 
@@ -37,6 +36,7 @@ class Pipeline:
         self.done = threading.Event()
         self.paused = False
         self.error = ""
+        self.source = None
         self.drops = [0, 0]
         self.threads = [
             threading.Thread(target=f, daemon=True)
@@ -70,9 +70,12 @@ class Pipeline:
 
                 src = SimulationCamera(self.opt)
             elif self.kind == "camera":
-                src = USBCamera(self.path, self.opt)
+                from partvision.sources.phone_camera import PhoneCamera
+
+                src = PhoneCamera(self.path, self.opt)
             else:
                 src = Media(self.kind, self.path)
+            self.source = src
             fps = self.opt["fps"]
             if self.kind == "video" and src.fps > 0:
                 fps = src.fps
@@ -103,6 +106,7 @@ class Pipeline:
             self.error = f"{type(e).__name__} {e}"
             self.done.set()
         finally:
+            self.source = None
             if src:
                 src.close()
 
@@ -133,6 +137,16 @@ class Pipeline:
         except Exception as e:  # noqa: BLE001 - report worker failures to the GUI
             self.error = f"{type(e).__name__} {e}"
             self.done.set()
+
+    def tap(self, fx: float, fy: float) -> bool:
+        """Send a normalized tap to the phone viewfinder (screen mode focus)."""
+        src = self.source
+        if src is None or not hasattr(src, "tap"):
+            return False
+        try:
+            return bool(src.tap(fx, fy))
+        except Exception:  # noqa: BLE001 - focus tap must not stop the stream
+            return False
 
     def close(self):
         self.done.set()

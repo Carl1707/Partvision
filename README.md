@@ -15,7 +15,7 @@ Qt 工作台用[传统视觉算法](vision/README.md)识别硬币、螺母和螺
 | 用途 | 启动命令 | 主要功能 |
 | --- | --- | --- |
 | Qt 仿真工作台 | `uv run --locked python -m partvision.main` | 自动巡检、手动移动、地图定位、压力测试、真值对照与评测 |
-| 直接打开摄像头 | `uv run --locked python -m partvision.main --camera 0` | 使用 Qt 相机页，0 可换成设备编号 |
+| 直接打开摄像头 | `uv run --locked python -m partvision.main --camera` | 使用 Qt 相机页打开手机摄像头（`--phone-screen` 镜像相机 App，可点击对焦） |
 | 批量评测 | `uv run --locked python -m partvision.evaluation.evaluate 42` | 三档布局，每档巡航和压力各 96 帧，分组输出 CSV |
 
 ## 安装与首次运行

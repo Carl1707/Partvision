@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
-    QInputDialog,
     QLabel,
     QMainWindow,
     QMessageBox,
@@ -99,13 +98,13 @@ class Window(QMainWindow):
 
     def selector(self):
         combo = QComboBox()
-        combo.addItems(["MuJoCo  仿真", "真实摄像头", "本地图片", "本地视频"])
+        combo.addItems(["MuJoCo  仿真", "手机摄像头", "本地图片", "本地视频"])
         combo.setAccessibleName("视觉来源")
-        combo.setToolTip("切换视觉来源")
+        combo.setToolTip("切换视觉来源：MuJoCo 仿真 / 手机摄像头 / 本地图片 / 本地视频")
         combo.activated.connect(self.choose)
         return combo
 
-    def __init__(self, camera_index=None):
+    def __init__(self, camera_index=None, kind=None, overrides=None):
         super().__init__()
         self.setWindowTitle("PartVision   /   工业零件视觉实验台")
         # Qt reports logical pixels. On a scaled laptop desktop the available
@@ -116,6 +115,8 @@ class Window(QMainWindow):
         )
         self.setStyleSheet(stylesheet())
         self.opt = dict(DEFAULT, split=Settings.split)
+        if overrides:
+            self.opt.update(overrides)
         self.pipe = None
         self.frame = None
         self.keys = set()
@@ -132,6 +133,7 @@ class Window(QMainWindow):
         self.camera_source = self.selector()
         self.camera_split = self.split_button()
         self.camera_page = CameraPage(self.camera_source, self.camera_split)
+        self.camera_page.tap.connect(self.tap_phone)
         self.screens.addWidget(self.camera_page)
         outer = layout(True)
         outer.setContentsMargins(20, 14, 20, 14)
@@ -223,7 +225,10 @@ class Window(QMainWindow):
         ]:
             QShortcut(QKeySequence(key), self, activated=fn)
         self.camera_index = 0 if camera_index is None else camera_index
-        self.start("sim" if camera_index is None else "camera", camera_index)
+        if kind:
+            self.start(kind, camera_index if camera_index is not None else 0)
+        else:
+            self.start("sim" if camera_index is None else "camera", camera_index)
         self.timer = QTimer(self)
         self.timer.setTimerType(Qt.PreciseTimer)
         self.timer.timeout.connect(self.tick)
@@ -371,8 +376,9 @@ class Window(QMainWindow):
         camera = kind == "camera"
         if camera:
             self.camera_index = path
-        self.camera_source.setItemText(1, f"真实摄像头  ·  {self.camera_index}")
+        self.camera_source.setItemText(1, "手机摄像头")
         self.camera_page.clear()
+        self.camera_page.set_hint(self.phone_hint(kind))
         self.screens.setCurrentIndex(int(camera))
         self.det.setText("算法未接入")
         self.frame = None
@@ -418,23 +424,38 @@ class Window(QMainWindow):
         for selector in (self.source, self.camera_source):
             selector.setCurrentIndex(SOURCES.index(self.pipe.kind))
 
+    def phone_hint(self, kind):
+        if kind != "camera":
+            return ""
+        if str(self.opt.get("phone_mode", "camera")).lower() == "screen":
+            return "点击画面对焦 · 手机相机 App 镜像"
+        return "连续自动对焦 · 手机摄像头"
+
+    def tap_phone(self, fx, fy):
+        if not self.pipe or self.pipe.kind != "camera":
+            return
+        if self.pipe.tap(fx, fy):
+            self.camera_page.set_hint("已发送对焦点击")
+            QTimer.singleShot(
+                1200,
+                lambda: self.camera_page.set_hint(self.phone_hint("camera"))
+                if self.pipe and self.pipe.kind == "camera"
+                else None,
+            )
+
     def choose(self, index):
         kind = SOURCES[index]
         path = None
-        if index == 1:
-            path, ok = QInputDialog.getInt(
-                self, "摄像头", "设备编号", self.camera_index, 0, 99
-            )
-            if not ok:
-                kind = None
-        if index >= 2:
+        if kind == "camera":
+            path = 0
+        elif kind in ("image", "video"):
             path = QFileDialog.getOpenFileName(
                 self,
                 "打开文件",
                 "",
                 (
                     "图片 (*.jpg *.jpeg *.png *.bmp *.tif *.webp)"
-                    if index == 2
+                    if kind == "image"
                     else "视频 (*.mp4 *.avi *.mkv *.mov *.webm)"
                 )
                 + ";;全部文件 (*)",

@@ -27,7 +27,7 @@ class Settings:
     exposure: str = "自动"
     sensitivity: int = 100  # 边缘灵敏度，百分比
     min_area: int = 260  # 以 1280 × 720 为基准
-    screw_ratio: float = 1.65
+    screw_ratio: float = 1.5
     split: bool = True
 
 

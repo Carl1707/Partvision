@@ -1,6 +1,6 @@
 """Minimal live camera page. Only detector output is displayed."""
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from partvision.gui.runtime import MONO_FONT
@@ -9,6 +9,8 @@ from partvision.simulation.scene_builder import KINDS
 
 
 class CameraPage(QWidget):
+    tap = Signal(float, float)
+
     def __init__(self, selector, split):
         super().__init__()
         row = QHBoxLayout(self)
@@ -31,6 +33,11 @@ class CameraPage(QWidget):
         self.state = QLabel()
         self.state.setObjectName("small")
         col.addWidget(self.state)
+        self.hint = QLabel()
+        self.hint.setObjectName("small")
+        self.hint.setWordWrap(True)
+        col.addWidget(self.hint)
+        self.view.click.connect(self.tap.emit)
         self.values = []
         for name, color in zip((*KINDS, "合计"), (*COLORS, "#e3eaf2")):
             col.addSpacing(18)
@@ -52,6 +59,9 @@ class CameraPage(QWidget):
         self.state.setText("设备不可用" if error else "等待画面")
         for value in self.values:
             value.setText("—")
+
+    def set_hint(self, text):
+        self.hint.setText(text)
 
     def display(self, frame):
         result = frame.result

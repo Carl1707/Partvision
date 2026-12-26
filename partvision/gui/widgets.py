@@ -15,6 +15,7 @@ class View(QWidget):
     drag = Signal(float, float)
     wheel = Signal(int)
     inspect = Signal(str)
+    click = Signal(float, float)
 
     def __init__(self):
         super().__init__()
@@ -87,6 +88,11 @@ class View(QWidget):
         self.last = e.position()
         if self.arr is None or self.rect_img.width() == 0:
             return
+        if self.rect_img.contains(self.last):
+            self.click.emit(
+                (self.last.x() - self.rect_img.x()) / self.rect_img.width(),
+                (self.last.y() - self.rect_img.y()) / self.rect_img.height(),
+            )
         s = self.arr.shape[1] / self.rect_img.width()
         pt = (self.last - self.rect_img.topLeft()) * s
         for b in self.boxes:
