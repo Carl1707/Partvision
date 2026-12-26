@@ -35,12 +35,10 @@ class Motion:
         self.auto = True
 
     def step(self, dt, opt):
-        if opt["mode"] in (0, 3):
+        if opt["mode"] == 0:
             if not self.auto:
                 self.distance = DIST[np.argmin(np.linalg.norm(PATH - self.xy, axis=1))]
-            self.distance = (
-                self.distance + dt * opt["speed"] * (2 if opt["mode"] == 3 else 1)
-            ) % (DIST[-1] * 2)
+            self.distance = (self.distance + dt * opt["speed"]) % (DIST[-1] * 2)
             s = DIST[-1] - abs(self.distance - DIST[-1])
             self.xy = np.array([np.interp(s, DIST, a) for a in PATH.T])
         else:
@@ -48,12 +46,10 @@ class Motion:
                 self.xy = np.array(opt["target"], dtype=float)
             if opt["mode"] == 1:
                 self.xy += np.asarray(opt["move"]) * dt * opt["speed"]
-        self.auto = opt["mode"] in (0, 3)
+        self.auto = opt["mode"] == 0
         h = opt["height_m"]
         a = math.radians(opt["tilt_deg"])
-        if opt["mode"] == 3:
-            a = math.radians(25) * math.sin(self.distance * 4)
-        elif self.auto:
+        if self.auto:
             a *= math.sin(self.distance * 2.3)
             h *= 1 + 0.06 * math.sin(self.distance * 3)
         # Keep even the widest corner on the table.

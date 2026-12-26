@@ -30,12 +30,33 @@ class Projector:
             start = m.mesh_faceadr[mesh]
             self.faces.append(m.mesh_face[start : start + m.mesh_facenum[mesh]])
 
-    def segment(self, renderer):
-        renderer.enable_segmentation_rendering()
+    def segment(self, renderer, *, packed=False):
+        # MuJoCo encodes segid+1 as RGB. Encode the body directly so all
+        # details of a part share its ID without a full-frame geometry lookup.
+        import mujoco as mj
+
+        scene = renderer.scene
+        geoms = scene.geoms[: scene.ngeom]
+        saved = [g.segid for g in geoms]
+        flags = scene.flags.copy()
         try:
-            return self.ids[renderer.render()[:, :, 0]]
+            for g in geoms:
+                g.segid = int(self.ids[g.objid]) - 1
+            scene.flags[mj.mjtRndFlag.mjRND_SEGMENT] = True
+            scene.flags[mj.mjtRndFlag.mjRND_IDCOLOR] = True
+            rgb = renderer.render()
         finally:
-            renderer.disable_segmentation_rendering()
+            scene.flags[:] = flags
+            for g, value in zip(geoms, saved):
+                g.segid = value
+        if packed:
+            return rgb
+        # Decode ID colors into little-endian int32 without channel-sized temporaries.
+        mask = np.zeros(rgb.shape[:2], dtype="<i4")
+        cv2.mixChannels(
+            [rgb], [mask.view(np.uint8).reshape(*mask.shape, 4)], [0, 0, 1, 1, 2, 2]
+        )
+        return mask
 
     def project(self, d, w, h, quad, mask, render_group):
         camera = d.cam_xpos[0]
@@ -58,7 +79,7 @@ class Projector:
             roi = np.s_[max(0, top - 2) : bottom + 2, max(0, left - 2) : right + 2]
             regions[i] = (uv, x, y, b, t, left, top, right, bottom, roi)
             # Only re-render if another instance might hide pixels in this region.
-            other = np.unique(mask[roi])
+            other = mask[roi]
             if np.any((other != 0) & (other != i + 1)):
                 for batch in batches:
                     if all(
@@ -76,7 +97,11 @@ class Projector:
         for batch in batches:
             single = render_group(np.array(batch) + 1)
             for i in batch:
-                isolated[i] = int(np.count_nonzero(single[regions[i][-1]] == i + 1))
+                # Decode only the local rectangle on extra occlusion passes.
+                color = tuple(int(i + 1).to_bytes(3, "little"))
+                isolated[i] = cv2.countNonZero(
+                    cv2.inRange(single[regions[i][-1]], color, color)
+                )
         for i, (uv, x, y, b, t, left, top, right, bottom, roi) in regions.items():
             visible = (mask[roi] == i + 1).astype(np.uint8)
             area = cv2.countNonZero(visible)
@@ -87,7 +112,15 @@ class Projector:
             if (right - left) * (bottom - top) < b * t:
                 silhouette = np.zeros((t, b), np.uint8)
                 points = np.rint(uv - [x, y]).astype(np.int32)
-                for tri in points[self.faces[i]]:
+                # Triangles entirely in frame cannot contribute to off-screen area.
+                outside = (
+                    (points[:, 0] < left - x)
+                    | (points[:, 0] >= right - x)
+                    | (points[:, 1] < top - y)
+                    | (points[:, 1] >= bottom - y)
+                )
+                faces = self.faces[i]
+                for tri in points[faces[outside[faces].any(axis=1)]]:
                     cv2.fillConvexPoly(silhouette, tri, 1)
                 silhouette[top - y : bottom - y, left - x : right - x] = 0
                 full += cv2.countNonZero(silhouette)

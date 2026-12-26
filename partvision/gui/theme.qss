@@ -18,3 +18,16 @@ QSlider::groove:horizontal {height:4px;background:#334251;border-radius:2px}
 QSlider::sub-page:horizontal {background:#48cfb4;border-radius:2px}
 QSlider::handle:horizontal {width:13px;margin:-5px 0;background:#dffcf5;border-radius:6px}
 QToolTip {color:white;background:#152333;border:1px solid #344754}
+
+QTableView#centers {
+    background: #121c27; alternate-background-color: #162332;
+    border: none; font-size:13px;
+}
+QTableView#centers QHeaderView::section {
+    background:#203040; color:#a6bed1; border:none; padding:4px 0; font-size:12px;
+}
+QTableView#centers::item:hover {background:#25434a;}
+QTableView#centers QScrollBar:vertical {background:#101923; width:6px;}
+QTableView#centers QScrollBar::handle:vertical {background:#476075; border-radius:3px; min-height:24px;}
+QTableView#centers QScrollBar::add-line:vertical, QTableView#centers QScrollBar::sub-line:vertical {height:0;}
+QTableView#centers QScrollBar::add-page:vertical, QTableView#centers QScrollBar::sub-page:vertical {background:transparent;}

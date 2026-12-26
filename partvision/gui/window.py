@@ -4,7 +4,6 @@ from collections import deque
 from queue import Empty
 
 import cv2
-import numpy as np
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
@@ -27,6 +26,7 @@ from PySide6.QtWidgets import (
 
 from partvision.evaluation.metrics import summary
 from partvision.gui.camera import CameraPage
+from partvision.gui.coordinates import CoordinatePanel
 from partvision.gui.runtime import stylesheet
 from partvision.gui.widgets import COLORS, Chart, Map, View
 from partvision.image_io import write_image
@@ -94,7 +94,7 @@ class Window(QMainWindow):
         self.split.setChecked(enabled)
         self.camera_split.setChecked(enabled)
         self.pipe.set_split(enabled, self.frame)
-        self.last_panel = self.last_stage = 0
+        self.last_panel = 0
 
     def selector(self):
         combo = QComboBox()
@@ -267,10 +267,7 @@ class Window(QMainWindow):
         left.addWidget(self.ctrl)
         line = layout()
         self.mode = QComboBox()
-        self.mode.addItems(["自动巡航", "手动移动", "定点观察", "压力测试"])
-        self.mode.setToolTip(
-            "压力测试保持零件布局不变，以两倍速度巡航，倾角在 ±25° 间摆动，并加入水平模糊、亮度波动和噪声。"
-        )
+        self.mode.addItems(["自动巡航", "手动移动", "定点观察"])
         self.mode.currentIndexChanged.connect(self.change_mode)
         self.seed = label("", "small")
         items(
@@ -321,7 +318,7 @@ class Window(QMainWindow):
         items(row, label("视野计数", "title"), 1, self.det)
         a.addLayout(row)
         grid = QGridLayout()
-        grid.setVerticalSpacing(9)
+        grid.setVerticalSpacing(4)
         grid.setColumnStretch(0, 1)
         for j, t in enumerate(["零件类别", "仿真真值", "识别结果"]):
             grid.addWidget(label(t, "small"), 0, j)
@@ -341,34 +338,25 @@ class Window(QMainWindow):
         a.addLayout(grid)
         card, a = panel()
         side.addWidget(card, 1)
+        self.positions = CoordinatePanel()
+        self.positions.highlight.connect(self.view.highlight_row)
+        self.positions.highlight.connect(self.stages[-1].highlight_row)
+        a.addWidget(self.positions)
+        self.scene_card, a = panel()
+        side.addWidget(self.scene_card)
         line = layout()
-        items(line, label("工作台", "title"), 1, label("点击定位 · 拖动相机", "small"))
+        items(line, label("工作台", "title"), 1)
         a.addLayout(line)
         self.complexity = QComboBox()
         self.complexity.setAccessibleName("场景复杂度")
         self.complexity.addItems(LEVELS)
         self.complexity.setCurrentIndex(self.opt["complexity"])
         self.complexity.activated.connect(self.change_complexity)
-        a.addWidget(self.complexity)
-        a.addWidget(label("左侧飞行姿态  /  右侧相机画面", "small"))
+        self.complexity.setMinimumWidth(134)
+        line.addWidget(self.complexity)
         self.zone = label("—")
         a.addWidget(self.zone)
-        a.addWidget(label("A 强光   /   B 常光   /   C 弱光", "small"))
-        card, a = panel()
-        side.addWidget(card)
-        items(a, label("运行状态", "title"))
-        self.perf = []
-        for t in [
-            "采集与真值投影",
-            "识别耗时",
-            "采集至界面提交",
-            "丢帧   处理前 / 显示前",
-        ]:
-            line = layout()
-            v = label("—")
-            items(line, label(t, "small"), 1, v)
-            a.addLayout(line)
-            self.perf.append(v)
+        self.zone.setToolTip("点击左侧地图定位，拖动相机移动。A 强光，B 常光，C 弱光。")
 
     def start(self, kind, path=None):
         if self.pipe:
@@ -385,13 +373,14 @@ class Window(QMainWindow):
         self.keys.clear()
         self.opt.update(move=(0, 0), target=None)
         self.history = deque(maxlen=3600)
-        self.times = deque(maxlen=100)
         self.last_panel = 0
-        self.last_stage = 0
-        self.last_rate = time.perf_counter()
+        self.last_map = 0
+        self.last_rate = None
         self.rate_count = 0
         self.pipe = Pipeline(kind, path, self.opt)
         self.sync_sources()
+        self.positions.display(())
+        self.scene_card.setVisible(kind == "sim")
         self.ctrl.setEnabled(kind == "sim")
         self.map.setVisible(kind == "sim")
         self.complexity.setEnabled(kind == "sim")
@@ -414,7 +403,7 @@ class Window(QMainWindow):
         for pair in self.counts:
             for val in pair:
                 val.setText("—")
-        for v in self.perf + self.metrics:
+        for v in self.metrics:
             v.setText("—")
         self.chart.samples = []
         self.chart.update()
@@ -438,9 +427,11 @@ class Window(QMainWindow):
             self.camera_page.set_hint("已发送对焦点击")
             QTimer.singleShot(
                 1200,
-                lambda: self.camera_page.set_hint(self.phone_hint("camera"))
-                if self.pipe and self.pipe.kind == "camera"
-                else None,
+                lambda: (
+                    self.camera_page.set_hint(self.phone_hint("camera"))
+                    if self.pipe and self.pipe.kind == "camera"
+                    else None
+                ),
             )
 
     def choose(self, index):
@@ -472,7 +463,7 @@ class Window(QMainWindow):
         self.refresh()
 
     def refresh(self):
-        self.last_panel = self.last_stage = 0
+        self.last_panel = 0
         if self.frame is not None:
             self.draw(time.perf_counter())
 
@@ -487,7 +478,7 @@ class Window(QMainWindow):
                 self.refresh()
         self.pause.setText("继续" if self.pipe.paused else "暂停")
         self.fps.setText("PAUSED" if self.pipe.paused else "— FPS")
-        self.last_rate = time.perf_counter()
+        self.last_rate = None
         self.rate_count = 0
 
     def full(self):
@@ -511,7 +502,6 @@ class Window(QMainWindow):
     def change_mode(self, i):
         self.opt["mode"] = i
         self.pipe.opt.update(mode=i, target=None)
-        self.sliders["tilt_deg"][0].setEnabled(i != 3)
         self.sliders["speed"][0].setEnabled(i != 2)
 
     def locate(self, x, y):
@@ -619,6 +609,7 @@ class Window(QMainWindow):
                 self.frame = None
                 self.camera_page.clear(err)
                 return
+            self.positions.display(())
             self.view.show_frame(None, note="输入不可用，请重新选择")
             self.status.setText("输入错误")
             QMessageBox.warning(self, "输入异常", err)
@@ -642,11 +633,16 @@ class Window(QMainWindow):
             return
         now = time.perf_counter()
         if not self.pipe.paused:
-            self.rate_count += 1
-        if now - self.last_rate >= 1 and not self.pipe.paused:
-            self.fps.setText(f"{self.rate_count / (now - self.last_rate):.1f} FPS")
-            self.last_rate = now
-            self.rate_count = 0
+            if self.last_rate is None:
+                # Start the measurement after loading, at the first displayed frame.
+                self.last_rate = now
+            else:
+                self.rate_count += 1
+                elapsed = now - self.last_rate
+                if elapsed >= 1:
+                    self.fps.setText(f"{self.rate_count / elapsed:.1f} FPS")
+                    self.last_rate = now
+                    self.rate_count = 0
         self.draw(now, True)
 
     def draw(self, now, new=False):
@@ -655,16 +651,18 @@ class Window(QMainWindow):
         r = f.result
         truth = meta.get("truth")
         is_sim = truth is not None
-        gt = is_sim and self.overlay.isChecked()
         page = self.pages.currentIndex()
+        gt = is_sim and self.overlay.isChecked() and page == 0
+        boxes = truth if gt else (r.boxes if r else ())
+        self.positions.display(boxes, gt)
         if page == 0:
-            if is_sim:
+            if is_sim and (
+                not new or self.pipe.paused or now - self.last_map >= 1 / 30
+            ):
+                self.last_map = now
                 self.map.show_overview(meta)
-            self.view.show_frame(
-                f.image, truth if gt else (r.boxes if r else []), "GT " if gt else ""
-            )
-        if page == 1 and now - self.last_stage > 0.05:
-            self.last_stage = now
+            self.view.show_frame(f.image, boxes, "GT " if gt else "")
+        if page == 1:
             self.stages[0].show_frame(f.image)
             for i, k in enumerate(["corrected", "filtered", "binary", "separated"]):
                 self.stages[i + 1].show_frame(r.stages.get(k) if r else None)
@@ -691,8 +689,7 @@ class Window(QMainWindow):
             if self.history and self.history[-1][0] == f.id:
                 # Replace the original measurement, excluding time spent paused.
                 latency = self.history.pop()[4]
-                self.times.pop()
-                self.last_panel = self.last_stage = 0
+                self.last_panel = 0
             self.history.append(
                 [
                     f.id,
@@ -708,24 +705,21 @@ class Window(QMainWindow):
                     f.split,
                 ]
             )
-            self.times.append([f.read_ms, f.detect_ms, latency])
-        if now - self.last_panel < 0.095 and not self.pipe.paused:
-            return
-        self.last_panel = now
-        self.det.setText("已接入" if r else "算法未接入")
         for vals, boxes, col in [(t, truth, 0), (p, r.boxes if r else None, 1)]:
             for pair, n in zip(
                 self.counts, vals + [len(boxes) if boxes is not None else None]
             ):
                 pair[col].setText(str(n) if n is not None else "—")
 
+        if now - self.last_panel < 0.095 and not self.pipe.paused:
+            return
+        self.last_panel = now
+        self.det.setText("已接入" if r else "算法未接入")
         self.zone.setText(title)
         self.info.setText(f"{f.image.shape[1]} × {f.image.shape[0]}   /   #{f.id:06d}")
         self.device.setText(meta.get("device", "OpenCV"))
         self.caption.setText(
-            ("GT  仿真真值框" if gt and page == 0 else "RGB  原始输入")
-            if not r
-            else "检测器在线"
+            "GT  仿真真值框" if gt else ("检测器在线" if r else "RGB  原始输入")
         )
         if is_sim:
             self.coords.setText(
@@ -733,14 +727,10 @@ class Window(QMainWindow):
             )
         if now >= self.message_until:
             self.status.setText(
-                "真值要求入镜 ≥ 70% 且遮挡 < 50%   ·   点击真值框查看坐标"
+                "中心坐标以原图左上角为原点   ·   编号仅对应当前帧   ·   悬停坐标行高亮目标"
                 if is_sim
                 else "外部图像源   ·   无仿真真值"
             )
-        avg = np.mean(self.times, axis=0)
-        for i in range(3):
-            self.perf[i].setText("—" if i == 1 and not r else f"{avg[i]:.2f} ms")
-        self.perf[3].setText(" / ".join(map(str, self.pipe.drops)))
         if page == 2:
             rows = [v[5:9] for v in self.history if v[5] is not None]
             self.evalnote.setText(

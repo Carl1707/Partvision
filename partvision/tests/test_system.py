@@ -66,7 +66,7 @@ class Tests(unittest.TestCase):
                     if x == -1.8:
                         intensity.append(a.mean())
             self.assertTrue(intensity[0] > intensity[1] > intensity[2])
-            for mode in range(4):
+            for mode in range(3):
                 for tilt in [-25, 25]:
                     a, m = cam.read(
                         0.03,
@@ -84,6 +84,12 @@ class Tests(unittest.TestCase):
             a, m = cam.read(0, opt)
             cam.r.enable_segmentation_rendering()
             seg = cam.r.render()[:, :, 0]
+            cam.r.disable_segmentation_rendering()
+            np.testing.assert_array_equal(m["mask"], cam.gt.ids[seg])
+            self.assertGreater(m["mask"].max(), 255)
+            # Check that ID rendering leaves the normal RGB pass intact.
+            repeated, _ = cam.read(0, dict(opt, include_truth=False))
+            np.testing.assert_array_equal(a, repeated)
             for box in m["truth"]:
                 u, v, w, h = box.xywh
                 geometries = seg[v : v + h, u : u + w]

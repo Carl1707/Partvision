@@ -1,4 +1,4 @@
-"""Evaluate a full pass for each selected seed, layout and capture mode."""
+"""Evaluate a full pass for each selected seed and layout."""
 
 import argparse
 import csv
@@ -18,41 +18,38 @@ from vision.detector import NAMES, Detector
 from .metrics import score, summary
 
 
-def evaluate(seed=42, level=1, frames=96, stress=True):
+def evaluate(seed=42, level=1, frames=96):
     cfg = dict(DEFAULT, seed=seed, complexity=level)
     camera = SimulationCamera(cfg)
     detector = Detector()
     groups = defaultdict(list)
     elapsed = []
     try:
-        for mode in [0, 3] if stress else [0]:
-            cfg["mode"] = mode
-            camera.motion.distance = 0
-            step = DIST[-1] / (frames - 1) / cfg["speed"] / (2 if mode == 3 else 1)
-            name = "巡航" if mode == 0 else "压力"
-            for i in range(frames):
-                image, info = camera.read(step if i else 0, cfg)
-                start = time.perf_counter()
-                boxes = detector.process(image).boxes
-                elapsed.append((time.perf_counter() - start) * 1000)
-                truth, ignored = info["truth"], info["ignored"]
-                row = score(truth, boxes, ignored)
-                col, r = zone(*info["xy"])
-                for label in (
-                    "合计",
-                    SURFACES[col],
-                    LIGHTS[r],
-                    "ABC"[r] + str(col + 1),
-                ):
-                    groups[name, label].append(row)
-                for k, label in enumerate(NAMES):
-                    groups[name, label].append(
-                        score(
-                            [a for a in truth if a.kind == k],
-                            [a for a in boxes if a.kind == k],
-                            [a for a in ignored if a.kind == k],
-                        )
+        step = DIST[-1] / (frames - 1) / cfg["speed"]
+        name = "巡航"
+        for i in range(frames):
+            image, info = camera.read(step if i else 0, cfg)
+            start = time.perf_counter()
+            boxes = detector.process(image).boxes
+            elapsed.append((time.perf_counter() - start) * 1000)
+            truth, ignored = info["truth"], info["ignored"]
+            row = score(truth, boxes, ignored)
+            col, r = zone(*info["xy"])
+            for label in (
+                "合计",
+                SURFACES[col],
+                LIGHTS[r],
+                "ABC"[r] + str(col + 1),
+            ):
+                groups[name, label].append(row)
+            for k, label in enumerate(NAMES):
+                groups[name, label].append(
+                    score(
+                        [a for a in truth if a.kind == k],
+                        [a for a in boxes if a.kind == k],
+                        [a for a in ignored if a.kind == k],
                     )
+                )
     finally:
         camera.close()
     folder = ROOT / "results"
@@ -105,8 +102,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--levels", nargs="+", type=int, choices=range(3), default=range(3)
     )
-    parser.add_argument("--normal-only", action="store_true")
     args = parser.parse_args()
     for seed in args.seeds:
         for level in args.levels:
-            evaluate(seed, level, stress=not args.normal_only)
+            evaluate(seed, level)

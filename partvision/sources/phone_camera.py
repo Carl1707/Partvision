@@ -29,7 +29,6 @@ from ctypes import wintypes
 from pathlib import Path
 
 import av
-import cv2
 import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
@@ -290,7 +289,7 @@ class PhoneCamera:
         cfg = self.cfg
         width = int(cfg.get("width", 1280))
         height = int(cfg.get("height", 720))
-        fps = int(cfg.get("phone_fps", 30))
+        fps = int(cfg.get("phone_fps", cfg.get("fps", 60)))
         cmd = [
             str(self.scrcpy),
             "--no-audio",
@@ -302,7 +301,7 @@ class PhoneCamera:
         if self.serial:
             cmd.append(f"--serial={self.serial}")
         if self.mode == "screen":
-            cmd += ["--video-source=display", f"--max-size={max(width, height)}"]
+            cmd += ["--video-source=display", f"--max-size={max(width, height)}", f"--max-fps={fps}"]
         else:
             cmd += [
                 "--video-source=camera",
@@ -513,7 +512,7 @@ def _preview():
     parser.add_argument("--camera-id", type=int, help="scrcpy 相机编号，-1 为自动后置")
     parser.add_argument("--camera-facing", choices=("back", "front"), help="测试其它朝向")
     parser.add_argument("--size", default=None, help="采集分辨率，如 1280x720")
-    parser.add_argument("--fps", type=int, help="采集帧率，默认 30")
+    parser.add_argument("--fps", type=int, help="采集帧率，默认 60")
     parser.add_argument("--torch", action="store_true", help="打开闪光灯（帮助对焦/补光）")
     parser.add_argument("--zoom", type=float, help="相机变焦倍数，如 1.5")
     parser.add_argument("--crop", nargs=4, type=float, metavar=("X0", "Y0", "X1", "Y1"),

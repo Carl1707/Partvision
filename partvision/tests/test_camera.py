@@ -14,6 +14,21 @@ from vision.detector import Box, Result
 
 
 class CameraTests(unittest.TestCase):
+    def test_default_frame_rates(self):
+        from partvision.sources.phone_camera import PhoneCamera
+
+        self.assertEqual(DEFAULT["fps"], 60)
+        source = Mock(
+            cfg=DEFAULT.copy(), scrcpy="scrcpy", serial=None, pipe_name="test"
+        )
+        for mode, flag in (("screen", "--max-fps"), ("camera", "--camera-fps")):
+            source.mode = mode
+            for fps in (60, 30):
+                source.cfg = DEFAULT.copy()
+                if fps == 30:
+                    source.cfg["phone_fps"] = fps
+                self.assertIn(f"{flag}={fps}", PhoneCamera._command(source))
+
     @patch("partvision.sources.usb_camera.cv2.VideoCapture")
     def test_adapter(self, open_device):
         dev = open_device.return_value
@@ -80,6 +95,9 @@ class CameraTests(unittest.TestCase):
         wait(lambda: values() == ["0"] * 4)
         process.return_value = Result([Box(i, (20, 10, 20, 20)) for i in [2, 0, 2]])
         wait(lambda: values() == ["1", "0", "2", "3"])
+        self.assertEqual(
+            w.camera_page.positions.model.rows, [(2, 30, 20), (0, 30, 20), (2, 30, 20)]
+        )
         w.camera_page.tap.emit(0.5, 0.25)
         phone.tap.assert_called_once()
         self.assertAlmostEqual(phone.tap.call_args.args[0], 0.5)
@@ -88,6 +106,7 @@ class CameraTests(unittest.TestCase):
         wait(lambda: w.camera_page.state.text() == "设备不可用")
         self.assertEqual(values(), ["—"] * 4)
         self.assertIsNone(w.camera_page.view.arr)
+        self.assertEqual(w.camera_page.positions.model.rowCount(), 0)
         with patch("partvision.sources.simulation_camera.SimulationCamera") as sim:
             sim.return_value.read.return_value = (np.zeros((120, 160, 3), np.uint8), {})
             w.camera_source.activated.emit(0)

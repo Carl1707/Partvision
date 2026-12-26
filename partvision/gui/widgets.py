@@ -5,10 +5,21 @@ from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from partvision.gui.runtime import UI_FONT
-from partvision.simulation.flight import camera_icon, overview, project, unproject
+from partvision.simulation.flight import (
+    camera_icon,
+    map_background,
+    overview,
+    project,
+    unproject,
+)
 from partvision.simulation.scene_builder import KINDS
 
 COLORS = ["#f6b94d", "#35c5fa", "#38d3a1"]
+
+
+def box_center(box):
+    x, y, w, h = box.xywh
+    return x + w // 2, y + h // 2
 
 
 class View(QWidget):
@@ -26,6 +37,11 @@ class View(QWidget):
         self.rect_img = QRectF()
         self.last = None
         self.paints = 0
+        self.active_row = -1
+
+    def highlight_row(self, row):
+        self.active_row = row
+        self.update()
 
     def show_frame(self, img, boxes=(), prefix="", note="等待算法接入"):
         self.arr = img
@@ -73,15 +89,22 @@ class View(QWidget):
                 for v, dy in [(y, 1), (y + bh, -1)]:
                     p.drawLine(QPointF(u, v), QPointF(u + dx * min(10, bw / 3), v))
                     p.drawLine(QPointF(u, v), QPointF(u, v + dy * min(10, bh / 3)))
-            label = self.prefix + KINDS[b.kind]
-            rect = QRectF(
-                x,
-                max(r.top(), y - 19),
-                p.fontMetrics().horizontalAdvance(label) + 10,
-                18,
-            )
-            p.fillRect(rect, QColor("#df0c1722"))
-            p.setPen(color)
+            center = r.topLeft() + QPointF(*box_center(b)) * s
+            p.setPen(QPen(QColor("#0a131d"), 1))
+            p.setBrush(color)
+            p.drawEllipse(center, 2.5, 2.5)
+            p.setBrush(Qt.NoBrush)
+            active = self.active_row == i
+            if active:
+                p.setPen(QPen(color, 2))
+                p.drawRect(QRectF(x - 2, y - 2, bw + 4, bh + 4))
+            label = f"{i + 1:02d}"
+            if s >= 0.52 or active:
+                label += " " + KINDS[b.kind]
+            width = p.fontMetrics().horizontalAdvance(label) + 8
+            rect = QRectF(min(x, r.right() - width), max(r.top(), y - 18), width, 17)
+            p.fillRect(rect, color if active else QColor("#ed0c1722"))
+            p.setPen(QColor("#0b1017") if active else color)
             p.drawText(rect, Qt.AlignCenter, label)
 
     def mousePressEvent(self, e):
@@ -95,11 +118,11 @@ class View(QWidget):
             )
         s = self.arr.shape[1] / self.rect_img.width()
         pt = (self.last - self.rect_img.topLeft()) * s
-        for b in self.boxes:
+        for number, b in enumerate(self.boxes, 1):
             if QRectF(*b.xywh).contains(pt):
-                x, y, w, h = b.xywh
+                _, _, w, h = b.xywh
                 self.inspect.emit(
-                    f"{self.prefix}{KINDS[b.kind]}   ·   中心 ({x + w // 2}, {y + h // 2})   ·   {w} × {h} px"
+                    f"{self.prefix}{number:02d} {KINDS[b.kind]}   ·   中心 {box_center(b)}   ·   {w} × {h} px"
                 )
                 break
 
@@ -121,17 +144,27 @@ class Map(View):
         super().__init__()
         self.offset = None
         self.setMouseTracking(True)
+        self.background = None
+        self.centers = self.path = None
         self.setCursor(Qt.PointingHandCursor)
 
     def show_overview(self, meta):
         if meta is None:
             self.end_drag()
+            self.background = self.centers = self.path = None
             self.show_frame(None, note="正在载入飞行姿态…")
             return
         tip, rot = camera_icon(meta)
         self.icon = QPointF(*(tip + rot @ (0, -23)))
         self.ground = QPointF(*project(meta["xy"]))
-        self.show_frame(overview(meta))
+        if (
+            self.background is None
+            or self.centers is not meta.get("centers")
+            or self.path is not meta.get("path")
+        ):
+            self.centers, self.path = meta.get("centers"), meta.get("path")
+            self.background = map_background(meta)
+        self.show_frame(overview(meta, self.background))
 
     def image_point(self, pos):
         scale = self.arr.shape[1] / self.rect_img.width()

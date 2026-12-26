@@ -75,15 +75,31 @@ class Scenes(unittest.TestCase):
     def test_crowded_tile_retry(self):
         self.assertEqual(len(layout(17, 162, 1)), 1944)
 
-    def test_stress_motion(self):
-        normal, stress = Motion(), Motion()
-        for _ in range(20):
-            xy, *_ = normal.step(0.2, DEFAULT)
-            fast, h, a, _ = stress.step(0.1, dict(DEFAULT, mode=3))
-            np.testing.assert_allclose(fast, xy)
-            self.assertEqual(h, DEFAULT["height_m"])
-            self.assertLessEqual(abs(np.degrees(a)), 25)
-        self.assertAlmostEqual(stress.distance, 4 * DEFAULT["speed"])
+    def test_soft_shadows(self):
+        import cv2
+
+        from partvision.simulation.scene_builder import texture
+
+        cam = SimulationCamera(dict(DEFAULT, per_tile=2, complexity=0))
+        self.addCleanup(cam.close)
+        self.assertFalse(cam.m.light_castshadow.any())
+        # The same column shares a surface, but each row has its own shadows.
+        base = cv2.imdecode(np.frombuffer(texture(0), np.uint8), cv2.IMREAD_COLOR)[
+            :, :, ::-1
+        ]
+        n = base.shape[0]
+        for row in range(3):
+            tex = cam.m.texture(f"t0_{row}").id
+            start = cam.m.tex_adr[tex]
+            rgb = cam.m.tex_data[start : start + base.size].reshape(base.shape)
+            delta = base.astype(float) - rgb
+            self.assertGreaterEqual(delta.min(), 0)
+            self.assertLessEqual(delta.max(), 28)
+            self.assertGreater(len(np.unique(delta)), 6)
+            for part in cam.gt.parts[8 * row : 8 * row + 2]:
+                x = round((part.x / 1.2 + 2) * n)
+                y = round((1.5 - row - part.y / 1.2) * n)
+                self.assertGreater(delta[y - 6 : y + 6, x - 6 : x + 6].max(), 5)
 
     def test_flight(self):
         motion = Motion()
@@ -101,7 +117,6 @@ class Scenes(unittest.TestCase):
             DEFAULT,
             width=640,
             height=360,
-            shadow_size=1024,
             complexity=2,
             mode=2,
             tilt_deg=0,

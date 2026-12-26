@@ -14,9 +14,9 @@ Qt 工作台用[传统视觉算法](vision/README.md)识别硬币、螺母和螺
 
 | 用途 | 启动命令 | 主要功能 |
 | --- | --- | --- |
-| Qt 仿真工作台 | `uv run --locked python -m partvision.main` | 自动巡检、手动移动、地图定位、压力测试、真值对照与评测 |
+| Qt 仿真工作台 | `uv run --locked python -m partvision.main` | 自动巡检、手动移动、地图定位、真值对照与评测 |
 | 直接打开摄像头 | `uv run --locked python -m partvision.main --camera` | 使用 Qt 相机页打开手机摄像头（`--phone-screen` 镜像相机 App，可点击对焦） |
-| 批量评测 | `uv run --locked python -m partvision.evaluation.evaluate 42` | 三档布局，每档巡航和压力各 96 帧，分组输出 CSV |
+| 批量评测 | `uv run --locked python -m partvision.evaluation.evaluate 42` | 三档布局，每档巡航 96 帧，分组输出 CSV |
 
 ## 安装与首次运行
 
@@ -55,10 +55,10 @@ sudo apt-get install libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keys
 ```bash
 uv run --locked python -m unittest discover -s partvision/tests -t . -v
 uv run --locked python -m partvision.evaluation.evaluate 42
-uv run --locked python -m partvision.evaluation.evaluate 42 2026 73 --levels 1 --normal-only
+uv run --locked python -m partvision.evaluation.evaluate 42 2026 73 --levels 1
 ```
 
-测试使用模拟摄像头，仿真与 Qt 联调需要 OpenGL。Linux 默认 EGL，Windows 默认 GLFW。离线评测读取 [default.toml](partvision/configs/default.toml)，按整条巡航路径等距取样，覆盖 12 区。默认运行三档布局，每档巡航与压力各 96 帧。可用 `--levels 0 1 2` 选择档位，用 `--normal-only` 跳过压力模式。结果按模式、类别、背景、光照和区域写入 `partvision/results/仿真评价_<种子>_L<档位>.csv`，同名文件会更新。
+测试使用模拟摄像头，仿真与 Qt 联调需要 OpenGL。Linux 默认 EGL，Windows 默认 GLFW。离线评测读取 [default.toml](partvision/configs/default.toml)，按整条巡航路径等距取样，覆盖 12 区。默认运行三档布局，每档巡航 96 帧。可用 `--levels 0 1 2` 选择档位。结果按模式、类别、背景、光照和区域写入 `partvision/results/仿真评价_<种子>_L<档位>.csv`，同名文件会更新。
 
 按可见区域框同类 IoU ≥ 0.5 一对一匹配。入镜面积不足 70% 或入镜部分被遮挡至少 50% 的目标不参与计分，详见[仿真说明](partvision/README.md)。同一零件可以出现在多帧中。真实摄像头的效果需另行测量。
 

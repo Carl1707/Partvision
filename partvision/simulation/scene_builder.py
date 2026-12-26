@@ -6,6 +6,7 @@ from math import cos, pi, sin
 import cv2
 import numpy as np
 
+from .lighting import LIGHT_XY
 from .table import TILE
 
 KINDS = ("硬币", "螺母", "螺钉")
@@ -288,13 +289,16 @@ def texture(col):
 
 def build(cfg, seed):
     parts = layout(seed, cfg["per_tile"], cfg.get("complexity", 1))
-    files = {f"t{i}.png": texture(i) for i in range(4)}
+    files = {}
     assets = meshes()
     world = ""
     for col in range(4):
-        assets += f'<texture name="t{col}" type="2d" file="t{col}.png"/><material name="b{col}" texture="t{col}" specular=".04" shininess=".25"/>'
+        base = texture(col)
         for row in range(3):
-            world += f'<geom type="box" pos="{(col - 1.5) * TILE} {TILE - row * TILE} -.01" size="{TILE / 2} {TILE / 2} .01" material="b{col}" rgba="1 1 1 1"/>'
+            name = f"t{col}_{row}"
+            files[f"{name}.png"] = base
+            assets += f'<texture name="{name}" type="2d" file="{name}.png"/><material name="{name}" texture="{name}" specular=".04" shininess=".25"/>'
+            world += f'<geom type="box" pos="{(col - 1.5) * TILE} {TILE - row * TILE} -.01" size="{TILE / 2} {TILE / 2} .01" material="{name}"/>'
     for i, color in enumerate(COLORS):
         spec, shine = [
             (0.65, 0.35),
@@ -337,10 +341,10 @@ def build(cfg, seed):
     # MSAA resolves adjacent segmentation IDs into unrelated instance numbers.
     xml = f'''<mujoco><compiler angle="radian" eulerseq="XYZ"/>
     <visual><global offwidth="{cfg["width"]}" offheight="{cfg["height"]}"/>
-    <quality offsamples="0" shadowsize="{cfg["shadow_size"]}"/>
-    <map znear=".002" zfar="4" shadowclip="1.15" />
-    <headlight ambient=".42 .42 .44" diffuse=".18 .18 .18" specular=".12 .12 .12"/></visual>
+    <quality offsamples="0" shadowsize="0"/>
+    <map znear=".002" zfar="4" />
+    <headlight ambient=".68 .68 .69" diffuse=".18 .18 .18" specular=".12 .12 .12"/></visual>
     <asset>{assets}</asset><worldbody>
-    <light type="directional" pos="0 0 2" dir=".45 -.55 -1" diffuse=".51 .49 .46" specular=".8 .8 .8" castshadow="true"/>
+    <light type="directional" pos="0 0 2" dir="{fmt(LIGHT_XY)} -1" diffuse=".15 .14 .13" specular=".50 .50 .50" castshadow="false"/>
     <camera name="inspection" fovy="45" pos="0 0 .32"/>{world}</worldbody></mujoco>'''
     return xml, files, parts

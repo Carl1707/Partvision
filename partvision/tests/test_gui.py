@@ -34,6 +34,10 @@ class Desktop(unittest.TestCase):
                 time.sleep(0.005)
             self.assertEqual(w.counts[-1][1].text(), str(total), w.pipe.error)
             self.assertEqual(len(w.frame.result.boxes), total)
+            self.assertEqual(w.positions.model.rowCount(), total)
+            for row, box in zip(w.positions.model.rows, w.frame.result.boxes):
+                x, y, width, height = box.xywh
+                self.assertEqual(row, (box.kind, x + width // 2, y + height // 2))
 
         self.assertTrue(w.split.isChecked())
         wait_count(7)
@@ -83,6 +87,7 @@ class Desktop(unittest.TestCase):
 
         wait_for(lambda: w.frame is not None)
         self.assertTrue(w.map.isVisible() and w.view.isVisible())
+        self.assertEqual([w.mode.itemText(i) for i in range(w.mode.count())], ["自动巡航", "手动移动", "定点观察"])
         self.assertIsNotNone(w.map.arr)
         self.assertLess(w.map.x(), w.view.x())
         scroll = w.screens.currentWidget()
@@ -100,6 +105,8 @@ class Desktop(unittest.TestCase):
             self.assertEqual(int(record["complexity"]), w.opt["complexity"])
             self.assertEqual(record["split"], "True")
         w.overlay.click()
+        wait_for(lambda: "仿真真值" in w.positions.source.text())
+        self.assertEqual(w.positions.model.rowCount(), len(w.frame.meta["truth"]))
         m = w.map
         wait_for(lambda: not m.rect_img.isEmpty())
         scale = m.rect_img.width() / m.arr.shape[1]

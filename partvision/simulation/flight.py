@@ -35,7 +35,7 @@ def camera_icon(meta):
     return tip, rot
 
 
-def overview(meta):
+def map_background(meta):
     im = np.full((620, 800, 3), (24, 17, 11), np.uint8)
 
     def text(s, pt, color=WHITE, size=0.8):
@@ -63,6 +63,15 @@ def overview(meta):
         cv2.line(
             im, route[i], route[min(i + 5, len(route) - 1)], (191, 180, 160), 2, AA
         )
+    return im
+
+
+def overview(meta, background=None):
+    im = map_background(meta) if background is None else background.copy()
+
+    def text(s, pt, color=WHITE, size=0.8):
+        cv2.putText(im, s, pt, cv2.FONT_HERSHEY_SIMPLEX, size, color, 2, AA)
+
     camera = meta["camera"]
     tip, rot = camera_icon(meta)
     quad = project(meta["quad"])
@@ -73,7 +82,6 @@ def overview(meta):
     for pt in quad:
         cv2.line(im, tip, pt, CYAN, 2, AA)
     cv2.line(im, tip, project(meta["xy"]), WHITE, 2, AA)
-    angle = meta["angle"]
     for shape, color in [
         ([[-10, -15], [10, -15], [14, 0], [-14, 0]], CYAN),
         ([[-24, -43], [24, -43], [24, -15], [-24, -15]], WHITE),
@@ -81,6 +89,7 @@ def overview(meta):
         pts = np.rint(np.array(shape) @ rot.T + tip).astype(np.int32)
         cv2.fillConvexPoly(im, pts, color, AA)
         cv2.polylines(im, [pts], True, (45, 32, 21), 2, AA)
+    angle = meta["angle"]
     text("CAM  /  01", (26, 47), CYAN)
     text(f"H  {camera[2] * 100:.1f} cm     TILT  {angle:+.1f} deg", (310, 47))
     scale = 1.5 if meta.get("legacy") else 1
