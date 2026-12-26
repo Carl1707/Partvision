@@ -29,6 +29,20 @@ def correct_light(bgr, mode):
 
 # 边缘检测与区域分割
 
+def otsu_threshold(gray):
+    """自行实现 Otsu：遍历灰度分界，求使类间方差最大的阈值。"""
+    hist = cv2.calcHist([gray], [0], None, [256], [0, 256]).ravel()
+    count = np.cumsum(hist, dtype=np.float64)
+    gray_sum = np.cumsum(hist * np.arange(256))
+
+    # 排除空类。所有分界共享的常数因子不影响最大值的位置。
+    valid = (count > 0) & (count < count[-1])
+    score = np.zeros(256)
+    diff = gray_sum * count[-1] - gray_sum[-1] * count
+    score[valid] = diff[valid] ** 2 / (count[valid] * (count[-1] - count[valid]))
+    return int(score.argmax())
+
+
 def segment(corrected, sensitivity):
     """依次返回中值滤波图、原始 Canny 边缘和闭运算后的边缘。"""
     # 保留彩色滤波结果，供边缘检测与局部霍夫圆检测共用。
@@ -49,20 +63,6 @@ def segment(corrected, sensitivity):
 
 def ellipse(size):
     return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
-
-
-def otsu_threshold(gray):
-    """自行实现 Otsu：遍历灰度分界，求使类间方差最大的阈值。"""
-    hist = cv2.calcHist([gray], [0], None, [256], [0, 256]).ravel()
-    count = np.cumsum(hist, dtype=np.float64)
-    gray_sum = np.cumsum(hist * np.arange(256))
-
-    # 排除空类。所有分界共享的常数因子不影响最大值的位置。
-    valid = (count > 0) & (count < count[-1])
-    score = np.zeros(256)
-    diff = gray_sum * count[-1] - gray_sum[-1] * count
-    score[valid] = diff[valid] ** 2 / (count[valid] * (count[-1] - count[valid]))
-    return int(score.argmax())
 
 
 def outlines(mask, offset=(0, 0)):
