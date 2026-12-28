@@ -44,9 +44,10 @@ def otsu_threshold(gray):
 
 
 def segment(corrected, sensitivity):
-    """依次返回中值滤波图、原始 Canny 边缘和闭运算后的边缘。"""
-    # 保留彩色滤波结果，供边缘检测与局部霍夫圆检测共用。
-    filtered = cv2.medianBlur(corrected, 3)
+    """依次返回滤波图、原始 Canny 边缘和闭运算后的边缘。"""
+    # 中值滤波去孤立噪声，再用高斯滤波减弱细密纹理。
+    filtered = cv2.medianBlur(corrected, 5)
+    filtered = cv2.GaussianBlur(filtered, (0, 0), 1.5)
 
     # 在灰度图的形态学梯度上计算 Otsu 阈值。
     gray = cv2.cvtColor(filtered, cv2.COLOR_BGR2GRAY)
@@ -54,10 +55,14 @@ def segment(corrected, sensitivity):
     threshold = otsu_threshold(gradient)
 
     # 在彩色图上做 Canny，保留亮度相近但颜色不同的边界。
-    high = np.clip(3.6 * threshold, 42, 165) * 100 / sensitivity
-    low = high * 0.55
-    edges = cv2.Canny(filtered, low, high)
-    closed = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, ellipse(5))
+    high = np.clip(4.0 * threshold, 42, 165) * 100 / sensitivity
+    low = high * 0.65
+    edges = cv2.Canny(filtered, low, high, L2gradient=True)
+    closed = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, ellipse(7))
+    # 部分入镜的零件在图像边界上会断开，只沿四条边补短缺口。
+    line = np.ones((1, 21), np.uint8)
+    for edge in (closed[:1], closed[-1:], closed[:, :1].T, closed[:, -1:].T):
+        edge[:] = cv2.morphologyEx(edge, cv2.MORPH_CLOSE, line)
     return filtered, edges, closed
 
 
@@ -96,8 +101,12 @@ def split_contact(contour, min_area):
         cv2.line(region, tuple(a - (x, y)), tuple(b - (x, y)), 0, 2)
         pieces = [c for c in outlines(region, (x, y)) if cv2.contourArea(c) >= min_area]
 
-        # 两侧短边都应明显宽于切口，避免把螺钉头和杆部切开。
-        if len(pieces) == 2 and all(geometry(c)[0] > gap * 1.4 for c in pieces):
+        # 允许大小不同的零件相接，同时排除极小碎片和过宽的切口。
+        if (
+            len(pieces) == 2
+            and min(map(cv2.contourArea, pieces)) >= 0.15 * cv2.contourArea(contour)
+            and all(geometry(c)[0] > gap * 1.4 for c in pieces)
+        ):
             return pieces
     return [contour]
 
@@ -145,17 +154,17 @@ def central_hole(edges, contour):
 
     for ring in rings:
         inner = cv2.contourArea(ring)
-        if not 0.075 * area < inner < 0.50 * area:
+        if not 0.045 * area < inner < 0.50 * area:
             continue
         (cx, cy), radius = cv2.minEnclosingCircle(ring)
         distance_sq = (cx - w / 2) ** 2 + (cy - h / 2) ** 2
-        if distance_sq > (0.20 * min(w, h)) ** 2:
+        if distance_sq > (0.25 * min(w, h)) ** 2:
             continue
 
         # 币面花纹也可能围成环，但实际边界长而曲折。
         roundness = 4 * np.pi * inner / cv2.arcLength(ring, True) ** 2
         fill_ratio = inner / (np.pi * radius**2)
-        if fill_ratio > 0.62 and roundness > 0.45:
+        if fill_ratio > 0.45 and roundness > 0.35:
             return True
     return False
 
@@ -196,25 +205,34 @@ def partial_hole(filtered, edges, contour):
     return False
 
 
-def classify(contour, edges, filtered):
-    """按顺序判断螺钉、螺母和硬币，无法识别时返回 None。"""
+def classify(contour, edges, filtered, screw_ratio=1.2):
+    """先识别长螺钉，再区分螺母、短螺钉和硬币。"""
     short, ratio, solidity = geometry(contour)
     if short < 6 or solidity < 0.48:
         return None
 
-    # 螺钉与螺母的长宽比范围有重叠，优先判断螺钉。
-    if 1.5 <= ratio <= 7 and solidity >= 0.60:
-        return SCREW
+    # 圆形零件被画面截断后也会变长，贴边螺钉应同时保留头杆间的凹陷。
+    x, y, w, h = cv2.boundingRect(contour)
+    clipped = x == 0 or y == 0 or x + w == edges.shape[1] or y + h == edges.shape[0]
 
-    # 近圆目标先查闭合内孔，未找到时再用局部霍夫圆补查。
+    if (
+        max(1.5, screw_ratio) <= ratio <= 7
+        and solidity >= 0.60
+        and (not clipped or (ratio >= 2.0 and solidity < 0.93))
+    ):
+        return SCREW
     if ratio > 1.62:
         return None
     if central_hole(edges, contour) or partial_hole(filtered, edges, contour):
         return NUT
 
+    # 短螺钉头部比杆部宽，实心度通常低于近凸的硬币和螺母。
+    if not clipped and screw_ratio <= ratio < 1.5 and 0.60 <= solidity < 0.93:
+        return SCREW
+
     # 硬币用凸包周长计算圆度，避免像素台阶使小圆的周长估计偏大。
     hull_perimeter = cv2.arcLength(cv2.convexHull(contour), True)
     circularity = 4 * np.pi * cv2.contourArea(contour) / hull_perimeter**2
-    if circularity >= 0.81 and ratio < 1.32:
+    if circularity >= 0.78 and ratio < 1.32:
         return COIN
     return None
