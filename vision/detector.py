@@ -27,7 +27,7 @@ class Settings:
     exposure: str = "自动"
     sensitivity: int = 100  # 边缘灵敏度，百分比
     min_area: int = 260  # 以 1280 × 720 为基准
-    screw_ratio: float = 1.5  # 螺钉长宽比下限
+    screw_ratio: float = 1.12  # 螺钉长宽比下限
     split: bool = True
 
 
@@ -60,10 +60,10 @@ class Detector:
             pieces = split_contact(contour, min_area) if cfg.split else [contour]
 
             # 特征提取与零件分类。试切后两侧都要能识别，否则按原轮廓重判。
-            kinds = [classify(piece, edges, filtered) for piece in pieces]
+            kinds = [classify(piece, edges, filtered, cfg.screw_ratio) for piece in pieces]
             if len(pieces) > 1 and None in kinds:
                 pieces = [contour]
-                kinds = [classify(contour, edges, filtered)]
+                kinds = [classify(contour, edges, filtered, cfg.screw_ratio)]
 
             # 零件定位与结果输出。分离图保留全部候选，检测框只记录有效零件。
             for piece, kind in zip(pieces, kinds):
